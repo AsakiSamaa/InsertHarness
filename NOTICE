@@ -1,0 +1,33 @@
+InsertHarness
+Copyright (c) 2026 InsertHarness contributors
+
+The MIT grant in LICENSE is limited to eligible original code contributions.
+It does not relicense upstream code, models, weights, datasets, calibration
+records, vendor SDKs, or other third-party materials. No rights to those
+materials are granted by the InsertHarness contributors under LICENSE.
+
+Upstream attribution
+
+* Fast-RUA (Copyright 2026 RobotEra Team) and HexaShell. The harness,
+  perception tools and simulation adapters include code based on these
+  projects. Changes for InsertHarness include the structured plan protocol,
+  separation of observations and actions, shared contact control, and
+  simulation replay. Retain the Apache-2.0 licenses and upstream notices in
+  licenses/fast-rua/ and licenses/harness/.
+* The FINEST environment subset and task assets are documented in
+  licenses/finest/SOURCE.md. The original license and third-party notices
+  accompany that file. The subset uses local resource paths and temporary
+  scene files. The plant and scene adapters derive from Fast-RUA.
+* The Panda model and table assets retain the source records and license
+  notices in assets/finest/mujoco/franka_emika_panda/ and
+  assets/finest/mujoco/table_arena/.
+
+Upstream notices may describe additional components absent from this
+distribution. Consult the supplied records for the components in use.
+
+Additional source adapters
+
+* The optional LingBot-Depth code in assets/models/lingbot-depth/ retains
+  its license and legal notice. Pretrained weights are excluded.
+* The hardware interface requires separately supplied vendor libraries and
+  installation data. The JAKA and gripper models are excluded.

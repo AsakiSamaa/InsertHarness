@@ -1,0 +1,10 @@
+{
+  "name": "round_peg_example",
+  "section": {"shape": "circle", "diameter_mm": 10.0},
+  "diametral_clearance_mm": 0.2,
+  "hole_depth_mm": 25.0,
+  "chamfer_mm": 0.5,
+  "max_target_force_N": 5.0,
+  "contact_limits": {"force_N": 6.0, "lateral_N": 2.5, "moment_Nm": 0.75},
+  "support_compliance_mm_N": null
+}

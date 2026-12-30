@@ -1,0 +1,9 @@
+{
+  "name": "square_peg_example",
+  "section": {"shape": "polygon", "sides": 4, "across_flats_mm": 10.0},
+  "diametral_clearance_mm": 0.3,
+  "hole_depth_mm": 20.0,
+  "chamfer_mm": 0.5,
+  "max_target_force_N": 5.0,
+  "support_compliance_mm_N": null
+}

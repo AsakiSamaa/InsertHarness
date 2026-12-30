@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PEG01 遥操受力分布</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#173241;background:#f5f8f7;font-variant-numeric:tabular-nums}
+body{max-width:1100px;margin:auto;padding:24px}
+h1{font-size:1.7rem;margin:.35em 0}h2{font-size:1.1rem;margin:0}
+p,small{color:#48616b;font-size:.9rem;line-height:1.6}
+header{letter-spacing:.12em;color:#006959;font-weight:650;font-size:.82rem}
+section{border:1px solid #dbe6e4;background:white;padding:18px;border-radius:12px;margin-top:16px}
+nav{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+nav h2{margin-right:auto}
+select{background:white;color:#006957;font:inherit;border:1px solid #98bbb4;border-radius:6px;max-width:100%;padding:6px 10px}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-size:.9rem;white-space:nowrap}
+th,td{padding:6px 8px;text-align:right;border-bottom:1px solid #e8eeee}
+th{font-weight:500;color:#48616b}th:first-child,td:first-child,th:nth-child(2){text-align:left}
+td:nth-child(2){width:44%;min-width:218px}
+.track{position:relative;background:#f0f5f5;height:12px;border-radius:3px}
+i{position:absolute;top:0;height:100%;border-radius:3px;background:#83cabc}
+b{position:absolute;top:-2px;width:3px;height:16px;background:#00604f}
+em{position:absolute;top:0;width:2px;height:12px;background:#c35c26}
+a{color:#006957}strong{color:#00604f}
+</style>
+<header>PEG01　 /　JAKA　·　人工遥操</header>
+<h1>从自由移动到落座，载荷如何变化</h1>
+<small>95 条完整示教，73,598 个独立持销采样点。71 条轨迹可可靠分段。力矩参考点为夹爪中心，按每条示教高位持销读数估计基线。</small>
+<section>
+<nav><h2>分阶段测量</h2>
+<select id="metric" aria-label="测量量">
+<option value="force_N">合力 · N</option><option value="axial_N">轴向反力 · N</option>
+<option value="lateral_N">横向合力 · N</option><option value="moment_Nm">合力矩 · N·m</option>
+</select></nav>
+<p>色带为 P10 至 P95，<strong>深绿竖线为中位数</strong>，橙色竖线为 P99。各行共用线性坐标。峰值单列。</p>
+<div class="scroll"><table><thead><tr><th>阶段</th><th id="range"></th><th>P10</th><th>P50</th><th>P95</th><th>P99</th><th>最大值</th></tr></thead><tbody id="values"></tbody></table></div>
+</section>
+<section>
+<nav><h2>候选条件覆盖率</h2><select id="rule" aria-label="对照条件">
+<option value="total50_side30">合力 &gt; 50 N 或横向 &gt; 30 N 或力矩 &gt; 5 N·m</option>
+<option value="axial50_side30">轴向绝对值 &gt; 50 N 或横向 &gt; 30 N 或力矩 &gt; 5 N·m</option>
+<option value="total50_feed10">旧进给上限 10 N 叠加在合力 50 N 方案上</option>
+<option value="disagree50">合力 50 N 与轴向 50 N 结果不同</option>
+<option value="lateral_gt30">横向 &gt; 30 N</option>
+<option value="low">低载　合力 ≤ 5 N 且力矩 ≤ 1 N·m</option>
+<option value="residual">残余范围　合力 ≤ 10 N 且力矩 ≤ 2.5 N·m</option>
+<option value="local">上一轮候选　合力 > 10 N 或横向 > 5 N 或力矩 > 5 N·m</option>
+<option value="force_gt10">合力 > 10 N</option><option value="lateral_gt5">横向 > 5 N</option>
+<option value="moment_gt1">力矩 > 1 N·m</option>
+<option value="hard">接触硬停对照　合力 ≥ 80 N 或力矩 ≥ 8 N·m</option>
+<option value="hard_current">原硬停对照　合力 ≥ 10 N 或力矩 ≥ 8 N·m</option>
+<option value="low_current">原低载　合力 ≤ 0.35 N 且力矩 ≤ 0.04 N·m</option>
+<option value="axial_near_zero">轴向绝对值 ≤ 0.1 N</option><option value="force_le0p1">合力 ≤ 0.1 N</option>
+</select></nav>
+<p>对各阶段应用同一条件做离线比较，未切换控制器参数。连续段按相邻采样间隔不超过 200 ms 估计。硬停同时比较静态补偿值和扣基线值。横向相对竖直孔轴计算。</p>
+<div class="scroll"><table><thead><tr><th>阶段</th><th>0 至 100%</th><th>采样占比</th><th>至少一次</th><th>持续 ≥ 150 ms</th><th>总采样点</th></tr></thead><tbody id="rates"></tbody></table></div>
+</section>
+<p>自由移动为高位运动代理。受压段经过 2 N 预筛，XY 搜索段保留中途减载。下压和受压横移为持续受压的子集，部分行有重叠。对照结果仅描述历史采样，无法据此判断实时触发率或安全上限。<a href="README.md">分段与限制</a>　<a href="distribution.csv">分位数</a>　<a href="thresholds.csv">全部阈值</a></p>
+<script>
+const data = /* DATA */;
+const phases = {held:"全部持销采样",free:"自由移动",free_slow:"其中 1–20 mm/s",press:"持续受压",press_z:"其中 Z 下压",press_xy:"其中 XY 受压",search:"XY 搜索含减载",transition:"下探前过渡",at_1mm:"首次下移 1 mm",early:"插入 1–6 mm",deep:"插入超过 6 mm",terminal:"末段与落座"};
+const keys = Object.keys(phases).filter(k => data[k]);
+const el = id => document.getElementById(id);
+function plot(){
+  const metric = el("metric").value, rule = el("rule").value;
+  const lo = Math.min(0,...keys.map(k=>data[k][metric][0]));
+  const hi = Math.max(...keys.map(k=>data[k][metric][3]));
+  const pos = x=>100*(x-lo)/(hi-lo || 1);
+  el("range").textContent = lo.toFixed(2)+" 至 "+hi.toFixed(2);
+  el("values").innerHTML = keys.map(k=>{
+    const v=data[k][metric], [a,b,c,d]=v.map(pos);
+    const bar='<div class="track"><i style="left:'+a+'%;width:'+(c-a)+'%"></i><b style="left:'+b+'%"></b><em style="left:'+d+'%"></em></div>';
+    return '<tr><td>'+phases[k]+'</td><td>'+bar+'</td>'+v.map(x=>'<td>'+x.toFixed(2)+'</td>').join("")+'</tr>';
+  }).join("");
+  el("rates").innerHTML = keys.map(k=>{
+    const [p,n,s,total,count] = data[k][rule];
+    const bar='<div class="track"><i style="left:0;width:'+p+'%"></i></div>';
+    return '<tr><td>'+phases[k]+'</td><td>'+bar+'</td><td>'+p.toFixed(2)+'%</td><td>'+n+' / '+total+'</td><td>'+s+' / '+total+'</td><td>'+count.toLocaleString()+'</td></tr>';
+  }).join("");
+}
+el("metric").onchange = el("rule").onchange = plot;
+plot();
+</script>
+</html>

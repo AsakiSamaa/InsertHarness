@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+env_root="${INSERTHARNESS_ENV:-$HOME/.local/share/insertharness}"
+case "${1:-}" in
+    verify) exec bash scripts/verify_offline.sh ;;
+    sim) env_name=sim
+         export MUJOCO_GL="${MUJOCO_GL:-osmesa}" ALLOW_MOTION=0 ;;
+    *)   env_name=station ;;
+esac
+if [[ -z "${JAKA_DEPTH_PYTHON:-}" && -x "$env_root/depth/bin/python" ]]; then
+    export JAKA_DEPTH_PYTHON="$env_root/depth/bin/python"
+fi
+if [[ -n "${MODEL:-}" ]]; then export RUA_HARNESS_MODEL="$MODEL"; fi
+python_bin="${INSERTHARNESS_PYTHON:-$env_root/$env_name/bin/python}"
+if [[ ! -x "$python_bin" ]]; then python_bin=python3; fi
+unset PYTHONPATH
+export PYTHONDONTWRITEBYTECODE=1
+exec "$python_bin" -B -u -m harness "$@"

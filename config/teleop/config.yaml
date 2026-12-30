@@ -1,0 +1,28 @@
+# The hardware adapter validates these installation-specific fields before use.
+robot_ip: REPLACE_CONTROLLER_IPV4
+robot_interface: REPLACE_NETWORK_INTERFACE
+gello_port: REPLACE_LEADER_PORT
+baudrate: REPLACE_LEADER_BAUDRATE
+joint_ids: REPLACE_WITH_SIX_DISTINCT_IDS
+joint_signs: REPLACE_WITH_SIX_SIGNS
+scale: REPLACE_WITH_SIX_SCALES
+joint_lower: REPLACE_WITH_SIX_LOWER_LIMITS_RAD
+joint_upper: REPLACE_WITH_SIX_UPPER_LIMITS_RAD
+limit_margin: REPLACE_LIMIT_MARGIN_RAD
+servo_steps: REPLACE_SERVO_STEPS
+max_speed: REPLACE_MAX_SPEED_RAD_S
+max_acceleration: REPLACE_MAX_ACCELERATION_RAD_S2
+max_excursion: REPLACE_MAX_EXCURSION_RAD
+max_input_jump: REPLACE_MAX_INPUT_JUMP_RAD
+max_target_lag: REPLACE_MAX_TARGET_LAG_RAD
+max_tracking_error: REPLACE_MAX_TRACKING_ERROR_RAD
+input_timeout: REPLACE_INPUT_TIMEOUT_S
+watchdog_timeout: REPLACE_WATCHDOG_TIMEOUT_S
+network_timeout_ms: REPLACE_NETWORK_TIMEOUT_MS
+startup_timeout: REPLACE_STARTUP_TIMEOUT_S
+stop_call_timeout: REPLACE_STOP_TIMEOUT_S
+gripper:
+  joint_id: REPLACE_GRIPPER_LEADER_ID
+  open_degrees: REPLACE_OPEN_DEGREES
+  closed_degrees: REPLACE_CLOSED_DEGREES
+  port: REPLACE_GRIPPER_PORT

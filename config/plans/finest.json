@@ -1,0 +1,33 @@
+[
+  {
+    "evidence": "FINEST 单一孔口的首帧",
+    "intent": "测量并选择孔位，再测量销尖",
+    "steps": [
+      {
+        "skill": "locate",
+        "target": "hole",
+        "feature": "rim"
+      },
+      {
+        "skill": "select_hole",
+        "measurement_id": "latest"
+      },
+      {
+        "skill": "measure_tip"
+      }
+    ]
+  },
+  {
+    "evidence": "本次抓取的销尖测量",
+    "intent": "使用本次尖端作为参考，查看当前对齐",
+    "steps": [
+      {
+        "skill": "set_tcp",
+        "measurement_id": "latest"
+      },
+      {
+        "skill": "measure_alignment"
+      }
+    ]
+  }
+]

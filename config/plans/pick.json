@@ -1,0 +1,8 @@
+[
+  {"evidence":"seed 1 的双机首帧测得销顶约为 [-234.75,467.11,769.85] mm，支撑面约为 720 mm","intent":"到销顶上方再下降到夹取位置","steps":[
+    {"skill":"locate","id":"initial-p1","feature":"top_face_and_support"},
+    {"skill":"move_path","via_1":[-234.75,467.11,880],"via_2":[-234.75,467.11,790],"target":[-234.75,467.11,754.9]}]},
+  {"evidence":"回放固定抓取路径","intent":"闭爪后提升并复测尖端","steps":[{"skill":"gripper","opening":"close"},
+    {"skill":"move_path","via_1":[-234.75,467.11,765],"via_2":[-234.75,467.11,785],"target":[-234.75,467.11,810]},
+    {"skill":"measure_tip"}]}
+]

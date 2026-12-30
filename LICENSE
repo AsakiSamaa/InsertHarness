@@ -1,6 +1,14 @@
+Scope of the InsertHarness grant
+
+This license covers only original code contributed to InsertHarness by
+contributors entitled to license that code under the MIT License. In files
+containing upstream code, it covers only those new contributions.
+Third-party code and assets retain their own licenses. See NOTICE.
+
 MIT License
 
 Copyright (c) 2026 AsakiSamaa
+Copyright (c) 2026 InsertHarness contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

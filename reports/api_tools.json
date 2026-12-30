@@ -1,0 +1,1453 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "run_plan",
+      "description": "Use steps for ordered observations and actions. Return before a decision that needs a new result. Legacy reads/action cannot be mixed with steps.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "evidence": {
+            "type": "string",
+            "description": "One short observable fact in Chinese, no private reasoning."
+          },
+          "intent": {
+            "type": "string",
+            "description": "One short public action objective in Chinese, no reasoning trace."
+          },
+          "contact_state": {
+            "type": "string",
+            "enum": [
+              "rim_blocked",
+              "entered",
+              "unresolved_jam",
+              "tilt_jam",
+              "lateral_jam",
+              "bottomed"
+            ],
+            "description": "Optional agent assessment. No operation is implied."
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "description": "Read completed contact, signed motions and time-aligned RCM wrench changes. No motion.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "get_contact_response"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "skill"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "No arguments: fresh candidates. A target or id: fit selected face on latest or specified frame.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "locate"
+                      ]
+                    },
+                    "obs_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "target": {
+                      "type": "string",
+                      "enum": [
+                        "peg",
+                        "hole"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "feature": {
+                      "type": "string",
+                      "enum": [
+                        "top_face",
+                        "support",
+                        "top_face_and_support",
+                        "rim",
+                        "depth"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "skill"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "Read one registered depth pixel.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "locate"
+                      ]
+                    },
+                    "camera": {
+                      "type": "string",
+                      "enum": [
+                        "over_shoulder",
+                        "wrist"
+                      ]
+                    },
+                    "obs_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "pixel_xy": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  },
+                  "required": [
+                    "skill",
+                    "camera",
+                    "pixel_xy"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "Propose a single jaw action.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "gripper"
+                      ]
+                    },
+                    "opening": {
+                      "type": "string",
+                      "enum": [
+                        "open",
+                        "close"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "skill",
+                    "opening"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "Free-space absolute TCP orientation in degrees. Local interpolation.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "rotate"
+                      ]
+                    },
+                    "roll": {
+                      "type": "number"
+                    },
+                    "pitch": {
+                      "type": "number"
+                    },
+                    "yaw": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "skill",
+                    "roll",
+                    "pitch",
+                    "yaw"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "Propose a stationary free-space reference.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "reference_wrench"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "skill"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "Seek contact, test both signs of one H axis at fixed axial position and cancel the diagnostic offset.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "probe_contact"
+                      ]
+                    },
+                    "axis": {
+                      "type": "string",
+                      "enum": [
+                        "x_mm",
+                        "y_mm",
+                        "rx_mrad",
+                        "ry_mrad"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "skill",
+                    "axis"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "Measure preload and perform a bounded lateral shift or tip-centred RCM in the given H direction. Optional amount in mm (max 0.2) or mrad (max 10).",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "apply_correction"
+                      ]
+                    },
+                    "direction": {
+                      "type": "string",
+                      "enum": [
+                        "+x",
+                        "-x",
+                        "+y",
+                        "-y",
+                        "+rx",
+                        "-rx",
+                        "+ry",
+                        "-ry"
+                      ]
+                    },
+                    "amount": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "skill",
+                    "direction"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "Optional first touch. Nonzero base XYZ direction (default -Z), normalized locally. Auto-tare in free space if needed. Stop on contact or travel. datum=true records the rim Z candidate at touch without changing the active datum.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "move_to_contact"
+                      ]
+                    },
+                    "max_dist_mm": {
+                      "type": "number"
+                    },
+                    "direction": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 3,
+                      "maxItems": 3
+                    },
+                    "datum": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "skill",
+                    "max_dist_mm"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "force_N limits forward feed against axial resistance. Without state: initial feed with local free-space tare. rim_blocked: spiral by default. entered: resume. unresolved_jam: recovery only, no feed parameters.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "act_on_contact"
+                      ]
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "rim_blocked",
+                        "entered",
+                        "unresolved_jam"
+                      ]
+                    },
+                    "target_depth_mm": {
+                      "type": "number"
+                    },
+                    "force_N": {
+                      "type": "number"
+                    },
+                    "search": {
+                      "type": "string",
+                      "enum": [
+                        "straight",
+                        "spiral",
+                        "wiggle"
+                      ]
+                    },
+                    "search_radius_mm": {
+                      "type": "number"
+                    },
+                    "align_deg": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "skill"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "Relieve contact in small steps using the measured reaction while maintaining grasp. No arguments required. Returns force_reduction_N (before minus after, possibly negative), force_after_N and status (completed, unchanged, partial, aborted, stopped).",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "unload_contact"
+                      ]
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "axial",
+                        "lateral",
+                        "combined"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "skill"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "Active bottom check at the current depth: press, load, lift, re-seat after small shifts and tilts, unload. Returns seated_confirmed, bound_at_depth, floor_like, false_floor, jam, not_inserted or inconclusive. Keeps the grip.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "verify_bottom"
+                      ]
+                    },
+                    "expected_depth_mm": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "skill"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "P0 is live TCP. Give absolute base xyz in mm or xyz_mm with absolute RUA roll, pitch, yaw in rpy_deg.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "move_path"
+                      ]
+                    },
+                    "via_1": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "xyz_mm": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 3,
+                              "maxItems": 3
+                            },
+                            "rpy_deg": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 3,
+                              "maxItems": 3
+                            }
+                          },
+                          "required": [
+                            "xyz_mm",
+                            "rpy_deg"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "via_2": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "xyz_mm": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 3,
+                              "maxItems": 3
+                            },
+                            "rpy_deg": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 3,
+                              "maxItems": 3
+                            }
+                          },
+                          "required": [
+                            "xyz_mm",
+                            "rpy_deg"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    },
+                    "target": {
+                      "anyOf": [
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "number"
+                          },
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "xyz_mm": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 3,
+                              "maxItems": 3
+                            },
+                            "rpy_deg": {
+                              "type": "array",
+                              "items": {
+                                "type": "number"
+                              },
+                              "minItems": 3,
+                              "maxItems": 3
+                            }
+                          },
+                          "required": [
+                            "xyz_mm",
+                            "rpy_deg"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "skill",
+                    "via_1",
+                    "via_2",
+                    "target"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "Request RGB, optionally cropped.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "inspect"
+                      ]
+                    },
+                    "camera": {
+                      "type": "string",
+                      "enum": [
+                        "over_shoulder",
+                        "wrist"
+                      ]
+                    },
+                    "obs_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "minItems": 1,
+                      "uniqueItems": true
+                    }
+                  },
+                  "required": [
+                    "skill",
+                    "camera"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "Read archived public fields without new RGB.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "inspect"
+                      ]
+                    },
+                    "result_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "minItems": 1,
+                      "uniqueItems": true
+                    }
+                  },
+                  "required": [
+                    "skill",
+                    "result_id",
+                    "fields"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "Measure the held tip. Returns a stored TCP candidate without activating it.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "measure_tip"
+                      ]
+                    },
+                    "peg_id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "skill"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "Read current geometry in the active frame. No new exposure or TCP change.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "measure_alignment"
+                      ]
+                    },
+                    "peg_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "hole_id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "skill"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "Activate a stored measure_tip result for this grasp. Changes the motion origin.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "set_tcp"
+                      ]
+                    },
+                    "measurement_id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "skill",
+                    "measurement_id"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "Activate a measured rim and its visual depth zero by result_id.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "select_hole"
+                      ]
+                    },
+                    "measurement_id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "skill",
+                    "measurement_id"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "Set the active hole depth zero from its rim or a stored datum touch by result_id.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "select_datum"
+                      ]
+                    },
+                    "measurement_id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "skill",
+                    "measurement_id"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "verify: insertion observations. current and refresh alias measure_alignment and measure_tip.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "check_alignment"
+                      ]
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "current",
+                        "refresh",
+                        "verify"
+                      ]
+                    },
+                    "peg_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "hole_id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "skill"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "reads": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "description": "Read completed contact, signed motions and time-aligned RCM wrench changes. No motion.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "get_contact_response"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "skill"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "No arguments: fresh candidates. A target or id: fit selected face on latest or specified frame.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "locate"
+                      ]
+                    },
+                    "obs_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "target": {
+                      "type": "string",
+                      "enum": [
+                        "peg",
+                        "hole"
+                      ]
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "feature": {
+                      "type": "string",
+                      "enum": [
+                        "top_face",
+                        "support",
+                        "top_face_and_support",
+                        "rim",
+                        "depth"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "skill"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "description": "Read one registered depth pixel.",
+                  "properties": {
+                    "skill": {
+                      "type": "string",
+                      "enum": [
+                        "locate"
+                      ]
+                    },
+                    "camera": {
+                      "type": "string",
+                      "enum": [
+                        "over_shoulder",
+                        "wrist"
+                      ]
+                    },
+                    "obs_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "pixel_xy": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "minItems": 2,
+                      "maxItems": 2
+                    }
+                  },
+                  "required": [
+                    "skill",
+                    "camera",
+                    "pixel_xy"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "action": {
+            "anyOf": [
+              {
+                "type": "object",
+                "description": "Propose a single jaw action.",
+                "properties": {
+                  "skill": {
+                    "type": "string",
+                    "enum": [
+                      "gripper"
+                    ]
+                  },
+                  "opening": {
+                    "type": "string",
+                    "enum": [
+                      "open",
+                      "close"
+                    ]
+                  }
+                },
+                "required": [
+                  "skill",
+                  "opening"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Free-space absolute TCP orientation in degrees. Local interpolation.",
+                "properties": {
+                  "skill": {
+                    "type": "string",
+                    "enum": [
+                      "rotate"
+                    ]
+                  },
+                  "roll": {
+                    "type": "number"
+                  },
+                  "pitch": {
+                    "type": "number"
+                  },
+                  "yaw": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "skill",
+                  "roll",
+                  "pitch",
+                  "yaw"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Propose a stationary free-space reference.",
+                "properties": {
+                  "skill": {
+                    "type": "string",
+                    "enum": [
+                      "reference_wrench"
+                    ]
+                  }
+                },
+                "required": [
+                  "skill"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Seek contact, test both signs of one H axis at fixed axial position and cancel the diagnostic offset.",
+                "properties": {
+                  "skill": {
+                    "type": "string",
+                    "enum": [
+                      "probe_contact"
+                    ]
+                  },
+                  "axis": {
+                    "type": "string",
+                    "enum": [
+                      "x_mm",
+                      "y_mm",
+                      "rx_mrad",
+                      "ry_mrad"
+                    ]
+                  }
+                },
+                "required": [
+                  "skill",
+                  "axis"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Measure preload and perform a bounded lateral shift or tip-centred RCM in the given H direction. Optional amount in mm (max 0.2) or mrad (max 10).",
+                "properties": {
+                  "skill": {
+                    "type": "string",
+                    "enum": [
+                      "apply_correction"
+                    ]
+                  },
+                  "direction": {
+                    "type": "string",
+                    "enum": [
+                      "+x",
+                      "-x",
+                      "+y",
+                      "-y",
+                      "+rx",
+                      "-rx",
+                      "+ry",
+                      "-ry"
+                    ]
+                  },
+                  "amount": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "skill",
+                  "direction"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Optional first touch. Nonzero base XYZ direction (default -Z), normalized locally. Auto-tare in free space if needed. Stop on contact or travel. datum=true records the rim Z candidate at touch without changing the active datum.",
+                "properties": {
+                  "skill": {
+                    "type": "string",
+                    "enum": [
+                      "move_to_contact"
+                    ]
+                  },
+                  "max_dist_mm": {
+                    "type": "number"
+                  },
+                  "direction": {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "datum": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "skill",
+                  "max_dist_mm"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "force_N limits forward feed against axial resistance. Without state: initial feed with local free-space tare. rim_blocked: spiral by default. entered: resume. unresolved_jam: recovery only, no feed parameters.",
+                "properties": {
+                  "skill": {
+                    "type": "string",
+                    "enum": [
+                      "act_on_contact"
+                    ]
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "rim_blocked",
+                      "entered",
+                      "unresolved_jam"
+                    ]
+                  },
+                  "target_depth_mm": {
+                    "type": "number"
+                  },
+                  "force_N": {
+                    "type": "number"
+                  },
+                  "search": {
+                    "type": "string",
+                    "enum": [
+                      "straight",
+                      "spiral",
+                      "wiggle"
+                    ]
+                  },
+                  "search_radius_mm": {
+                    "type": "number"
+                  },
+                  "align_deg": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "skill"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Relieve contact in small steps using the measured reaction while maintaining grasp. No arguments required. Returns force_reduction_N (before minus after, possibly negative), force_after_N and status (completed, unchanged, partial, aborted, stopped).",
+                "properties": {
+                  "skill": {
+                    "type": "string",
+                    "enum": [
+                      "unload_contact"
+                    ]
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "axial",
+                      "lateral",
+                      "combined"
+                    ]
+                  }
+                },
+                "required": [
+                  "skill"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Active bottom check at the current depth: press, load, lift, re-seat after small shifts and tilts, unload. Returns seated_confirmed, bound_at_depth, floor_like, false_floor, jam, not_inserted or inconclusive. Keeps the grip.",
+                "properties": {
+                  "skill": {
+                    "type": "string",
+                    "enum": [
+                      "verify_bottom"
+                    ]
+                  },
+                  "expected_depth_mm": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "skill"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "P0 is live TCP. Give absolute base xyz in mm or xyz_mm with absolute RUA roll, pitch, yaw in rpy_deg.",
+                "properties": {
+                  "skill": {
+                    "type": "string",
+                    "enum": [
+                      "move_path"
+                    ]
+                  },
+                  "via_1": {
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "minItems": 3,
+                        "maxItems": 3
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "xyz_mm": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "minItems": 3,
+                            "maxItems": 3
+                          },
+                          "rpy_deg": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "minItems": 3,
+                            "maxItems": 3
+                          }
+                        },
+                        "required": [
+                          "xyz_mm",
+                          "rpy_deg"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "via_2": {
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "minItems": 3,
+                        "maxItems": 3
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "xyz_mm": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "minItems": 3,
+                            "maxItems": 3
+                          },
+                          "rpy_deg": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "minItems": 3,
+                            "maxItems": 3
+                          }
+                        },
+                        "required": [
+                          "xyz_mm",
+                          "rpy_deg"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "target": {
+                    "anyOf": [
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "number"
+                        },
+                        "minItems": 3,
+                        "maxItems": 3
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "xyz_mm": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "minItems": 3,
+                            "maxItems": 3
+                          },
+                          "rpy_deg": {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            },
+                            "minItems": 3,
+                            "maxItems": 3
+                          }
+                        },
+                        "required": [
+                          "xyz_mm",
+                          "rpy_deg"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "skill",
+                  "via_1",
+                  "via_2",
+                  "target"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Request RGB, optionally cropped.",
+                "properties": {
+                  "skill": {
+                    "type": "string",
+                    "enum": [
+                      "inspect"
+                    ]
+                  },
+                  "camera": {
+                    "type": "string",
+                    "enum": [
+                      "over_shoulder",
+                      "wrist"
+                    ]
+                  },
+                  "obs_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "skill",
+                  "camera"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Read archived public fields without new RGB.",
+                "properties": {
+                  "skill": {
+                    "type": "string",
+                    "enum": [
+                      "inspect"
+                    ]
+                  },
+                  "result_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "fields": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "minItems": 1,
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "skill",
+                  "result_id",
+                  "fields"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Measure the held tip. Returns a stored TCP candidate without activating it.",
+                "properties": {
+                  "skill": {
+                    "type": "string",
+                    "enum": [
+                      "measure_tip"
+                    ]
+                  },
+                  "peg_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "skill"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Read current geometry in the active frame. No new exposure or TCP change.",
+                "properties": {
+                  "skill": {
+                    "type": "string",
+                    "enum": [
+                      "measure_alignment"
+                    ]
+                  },
+                  "peg_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "hole_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "skill"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Activate a stored measure_tip result for this grasp. Changes the motion origin.",
+                "properties": {
+                  "skill": {
+                    "type": "string",
+                    "enum": [
+                      "set_tcp"
+                    ]
+                  },
+                  "measurement_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "skill",
+                  "measurement_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Activate a measured rim and its visual depth zero by result_id.",
+                "properties": {
+                  "skill": {
+                    "type": "string",
+                    "enum": [
+                      "select_hole"
+                    ]
+                  },
+                  "measurement_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "skill",
+                  "measurement_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "Set the active hole depth zero from its rim or a stored datum touch by result_id.",
+                "properties": {
+                  "skill": {
+                    "type": "string",
+                    "enum": [
+                      "select_datum"
+                    ]
+                  },
+                  "measurement_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "skill",
+                  "measurement_id"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "description": "verify: insertion observations. current and refresh alias measure_alignment and measure_tip.",
+                "properties": {
+                  "skill": {
+                    "type": "string",
+                    "enum": [
+                      "check_alignment"
+                    ]
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "current",
+                      "refresh",
+                      "verify"
+                    ]
+                  },
+                  "peg_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "hole_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "skill"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "required": [
+          "evidence",
+          "intent"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "finish",
+      "description": "End without motion. Report observed outcome and missing evidence.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "done",
+              "stuck",
+              "keep_partial"
+            ]
+          },
+          "evidence": {
+            "type": "string",
+            "description": "One short observable fact in Chinese, no private reasoning."
+          },
+          "intent": {
+            "type": "string",
+            "description": "One short public action objective in Chinese, no reasoning trace."
+          }
+        },
+        "required": [
+          "status",
+          "evidence",
+          "intent"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+]

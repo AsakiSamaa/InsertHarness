@@ -1,0 +1,112 @@
+[
+  {
+    "evidence": "seed 1 的双机首帧测得销顶约为 [-234.75,467.11,769.85] mm，支撑面约为 720 mm",
+    "intent": "到销顶上方再下降到夹取位置",
+    "steps": [
+      {"skill": "locate", "id": "initial-p1", "feature": "top_face_and_support"},
+      {"skill": "locate", "id": "initial-h2", "feature": "rim"},
+      {"skill": "select_hole", "measurement_id": "latest"},
+      {
+        "skill": "move_path",
+        "via_1": [
+          -234.75,
+          467.11,
+          880
+        ],
+        "via_2": [
+          -234.75,
+          467.11,
+          790
+        ],
+        "target": [
+          -234.75,
+          467.11,
+          754.9
+        ]
+      }
+    ]
+  },
+  {
+    "evidence": "回放固定抓取路径",
+    "intent": "闭爪后提升并复测尖端",
+    "steps": [
+      {
+        "skill": "gripper",
+        "opening": "close"
+      },
+      {
+        "skill": "move_path",
+        "via_1": [
+          -234.75,
+          467.11,
+          765
+        ],
+        "via_2": [
+          -234.75,
+          467.11,
+          785
+        ],
+        "target": [
+          -234.75,
+          467.11,
+          810
+        ]
+      },
+      {
+        "skill": "measure_tip"
+      }
+    ]
+  },
+  {
+    "evidence": "已计算当前抓取的尖端变换",
+    "intent": "激活本次测量对应的 TCP",
+    "steps": [{"skill": "set_tcp", "measurement_id": "latest"}]
+  },
+  {
+    "evidence": "本次回放使用首帧测得的孔口中心 [-113.90,485.57,744.98] mm",
+    "intent": "沿已更新的活动 TCP 移到孔口上方",
+    "steps": [
+      {
+        "skill": "move_path",
+        "via_1": [
+          -210,
+          471,
+          779
+        ],
+        "via_2": [
+          -113.9,
+          485.57,
+          779
+        ],
+        "target": [
+          -113.9,
+          485.57,
+          748
+        ]
+      }
+    ]
+  },
+  {
+    "evidence": "空中重力基准和进给均由共享技能处理",
+    "intent": "向孔内进给并读取响应",
+    "steps": [
+      {
+        "skill": "act_on_contact",
+        "target_depth_mm": 21.8
+      },
+      {
+        "skill": "get_contact_response"
+      }
+    ]
+  },
+  {
+    "evidence": "动作结束后复测",
+    "intent": "记录末态夹持和插入证据",
+    "steps": [
+      {
+        "skill": "check_alignment",
+        "mode": "verify"
+      }
+    ]
+  }
+]

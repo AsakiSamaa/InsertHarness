@@ -1,0 +1,40 @@
+# Public simulation fixture. Replace REPLACE_* values in a private installation.
+# The identity flange_T_hand in jaka.peg.local.json is for simulation only.
+# Keep live motion disabled until the installation and its limits have been verified.
+teleop_root: .
+calibration_dir: cameras/calibration
+calibration_sources: cameras/calibration/sources.yaml
+cameras:
+  external: REPLACE_EXTERNAL_CAMERA_ID
+  wrist: REPLACE_WRIST_CAMERA_ID
+max_pair_skew_s: 0.05
+max_view_age_s: 0.5
+sync_timeout_s: 2.0
+no_new_frame_timeout_s: 2.0
+job:
+  max_view_disagreement_mm: 1.0
+  peg_diameter_mm: null
+  peg_length_mm: null
+  hole_diameter_mm: null
+  hole_depth_mm: null
+motion:
+  enabled: false
+  tool_and_workpiece_verified: false
+  contact_sign_verified: false
+  timing_and_watchdog_tested: false
+  grasp_mode: estimate
+  grasp_inset_mm: REPLACE_GRASP_INSET_MM
+  workspace_reference: jaw_center
+  workspace_mm: REPLACE_WITH_LOWER_AND_UPPER_XYZ_MM
+  view_workspace_mm: REPLACE_WITH_LOWER_AND_UPPER_XYZ_MM
+  period_s: 0.008
+  max_radius_mm: 3.0
+  max_tilt_deg: 2.0
+  max_down_N: 5.0
+  entry_drop_mm: 0.25
+  force_stop_N: 8.0
+  moment_stop_Nm: 8.0
+  hand_raw: null
+  joint_limits_rad: null
+  overview_q_rad: null
+  wrench_profile: null

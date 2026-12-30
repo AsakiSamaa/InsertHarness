@@ -1,0 +1,10 @@
+# This profile extends the base gripper mapping in config.yaml.
+base: config.yaml
+gripper:
+  driver: dm_tac_g
+  port: REPLACE_STABLE_GRIPPER_PORT
+  baudrate: REPLACE_GRIPPER_BAUDRATE
+  slave_id: REPLACE_MODBUS_ID
+  speed: REPLACE_GRIPPER_SPEED
+  force: REPLACE_GRIPPER_FORCE
+  peg_jaw_angle_deg: REPLACE_JAW_ANGLE_DEG

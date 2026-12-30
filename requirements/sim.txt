@@ -1,0 +1,11 @@
+# Installed direct dependencies, Python 3.11.18
+numpy==1.26.4
+scipy==1.17.1
+mujoco==3.4.0
+gymnasium==1.0.0
+dm-robotics-transformations==0.6.0
+opencv-python-headless==4.11.0.86
+PyYAML==6.0.5
+pillow==13.0.0
+httpx==0.29.0
+PyOpenGL==4.0.0

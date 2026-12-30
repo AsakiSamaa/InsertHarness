@@ -1,0 +1,6 @@
+# Supply a local URDF and its matching kinematic chain in both calibration files.
+robot:
+  urdf: REPLACE_WITH_LOCAL_MODEL.urdf
+  base_link: REPLACE_BASE_LINK
+  flange_link: REPLACE_FLANGE_LINK
+  joint_names: REPLACE_WITH_SIX_ORDERED_JOINT_NAMES

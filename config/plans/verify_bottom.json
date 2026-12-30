@@ -1,0 +1,43 @@
+[
+  {
+    "evidence": "圆销固定在工具末端，使用 seed 1 的离线轨迹",
+    "intent": "移到孔旁平面上方，触一次孔口平面作深度基准",
+    "steps": [
+      {"skill": "locate", "id": "initial-h1", "feature": "rim"},
+      {"skill": "select_hole", "measurement_id": "latest"},
+      {"skill": "move_path", "via_1": [-100.9, 485.6, 765], "via_2": [-100.9, 485.6, 755], "target": [-100.9, 485.6, 748]},
+      {"skill": "reference_wrench"},
+      {"skill": "move_to_contact", "max_dist_mm": 6, "datum": true}
+    ]
+  },
+  {
+    "evidence": "已有接触基准",
+    "intent": "选用接触基准，抬起后移到孔口上方",
+    "steps": [
+      {"skill": "select_datum", "measurement_id": "latest"},
+      {"skill": "move_path", "via_1": [-100.9, 485.6, 750], "via_2": [-113.9, 485.6, 750], "target": [-113.9, 485.6, 747]}
+    ]
+  },
+  {
+    "evidence": "尖端在孔口上方",
+    "intent": "搜索入孔并顺应倾斜进给",
+    "steps": [
+      {"skill": "reference_wrench"},
+      {"skill": "act_on_contact", "state": "rim_blocked", "force_N": 2.5, "align_deg": 1.5}
+    ]
+  },
+  {
+    "evidence": "进给已停在稳定载荷下",
+    "intent": "主动核验是否坐底",
+    "steps": [
+      {"skill": "verify_bottom"}
+    ]
+  },
+  {
+    "evidence": "核验完成",
+    "intent": "读取坐底证据",
+    "steps": [
+      {"skill": "check_alignment", "mode": "verify"}
+    ]
+  }
+]

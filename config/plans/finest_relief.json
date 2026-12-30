@@ -1,0 +1,79 @@
+[
+  {
+    "evidence": "FINEST 单一孔口的首帧",
+    "intent": "测量并选择孔位，再测量销尖",
+    "steps": [
+      {
+        "skill": "locate",
+        "target": "hole",
+        "feature": "rim"
+      },
+      {
+        "skill": "select_hole",
+        "measurement_id": "latest"
+      },
+      {
+        "skill": "measure_tip"
+      }
+    ]
+  },
+  {
+    "evidence": "本次抓取的销尖测量",
+    "intent": "使用本次尖端作为参考，查看当前对齐",
+    "steps": [
+      {
+        "skill": "set_tcp",
+        "measurement_id": "latest"
+      },
+      {
+        "skill": "measure_alignment"
+      }
+    ]
+  },
+  {
+    "evidence": "USB-A，固定种子 1 的孔口与尖端测量",
+    "intent": "沿四点轨迹移至孔口边缘上方",
+    "steps": [
+      {
+        "skill": "move_path",
+        "via_1": [
+          -100,
+          150,
+          997
+        ],
+        "via_2": [
+          -93.4,
+          163,
+          975
+        ],
+        "target": [
+          -93.4,
+          163,
+          948
+        ]
+      }
+    ]
+  },
+  {
+    "evidence": "孔口上方",
+    "intent": "记录自由参考并向下寻触",
+    "steps": [
+      {
+        "skill": "reference_wrench"
+      },
+      {
+        "skill": "move_to_contact",
+        "max_dist_mm": 9.0
+      }
+    ]
+  },
+  {
+    "evidence": "寻触动作已经结束",
+    "intent": "执行一次显式减载并读取实测合力变化",
+    "steps": [
+      {
+        "skill": "unload_contact"
+      }
+    ]
+  }
+]

@@ -1,0 +1,242 @@
+[
+  {
+    "case": "runs/finest_generalization/E/api/charger-35-ypos",
+    "log_sha256": "d25704b18079a7af7c1ec0d70eeb2f2000bab6a7791a1466193b66decd1f1754",
+    "model": {
+      "recover_contact": 1,
+      "probe_contact": 2,
+      "apply_correction": 3,
+      "act_on_contact": 3,
+      "done": 1
+    },
+    "local": {
+      "evaluate_contact_state": 10
+    }
+  },
+  {
+    "case": "runs/finest_generalization/E/api/charger-40-yneg",
+    "log_sha256": "df3d06eb6aa22fd35c40d5f27e1c678e5e88fb38b3d5961d2876990333d09bfc",
+    "model": {
+      "recover_contact": 1,
+      "probe_contact": 2,
+      "apply_correction": 3,
+      "act_on_contact": 3,
+      "done": 1
+    },
+    "local": {
+      "evaluate_contact_state": 10
+    }
+  },
+  {
+    "case": "runs/finest_generalization/E/api/charger-50-ypos",
+    "log_sha256": "d32dc0c5f4fbaf82104562f65940b4a4f4f22486d0fbac60c9f58a1ec69142c5",
+    "model": {
+      "recover_contact": 1,
+      "probe_contact": 3,
+      "apply_correction": 4,
+      "act_on_contact": 5,
+      "done": 1
+    },
+    "local": {
+      "evaluate_contact_state": 14
+    }
+  },
+  {
+    "case": "runs/finest_generalization/E/api/type_c-35-ypos",
+    "log_sha256": "99f60d14943971b70dcbd24029cdcb10570072bc17a26356e152151cdccef222",
+    "model": {
+      "probe_contact": 3,
+      "apply_correction": 4,
+      "act_on_contact": 3,
+      "recover_contact": 1,
+      "done": 1
+    },
+    "local": {
+      "evaluate_contact_state": 12
+    }
+  },
+  {
+    "case": "runs/finest_generalization/E/api/type_c-40-yneg",
+    "log_sha256": "320a25fede0bc07e590d3c1480a2d1f15695a1539eabab9e64736ec827b75efe",
+    "model": {
+      "probe_contact": 2,
+      "apply_correction": 3,
+      "act_on_contact": 3,
+      "done": 1
+    },
+    "local": {
+      "evaluate_contact_state": 9
+    }
+  },
+  {
+    "case": "runs/finest_generalization/E/api/type_c-50-ypos",
+    "log_sha256": "95662b4a7f6e2694cdd54819ea5f8986ea6c9bd41584fbc53b2358a13333ea2d",
+    "model": {
+      "probe_contact": 2,
+      "apply_correction": 1,
+      "done": 1
+    },
+    "local": {
+      "evaluate_contact_state": 4
+    }
+  },
+  {
+    "case": "runs/finest_generalization/E/api/usb_a-35-yneg",
+    "log_sha256": "2f41e54805cd5d73323af157d04cf48ef13980e2746ba92034e89b41e4063e43",
+    "model": {
+      "probe_contact": 2,
+      "apply_correction": 5,
+      "act_on_contact": 7,
+      "done": 1
+    },
+    "local": {
+      "evaluate_contact_state": 14
+    }
+  },
+  {
+    "case": "runs/finest_generalization/E/api/usb_a-40-ypos",
+    "log_sha256": "7797d37ef5869fe04c559bb27ddbd3f2a3e5c4ed5d06556211bd07e748834c38",
+    "model": {
+      "probe_contact": 2,
+      "apply_correction": 6,
+      "act_on_contact": 8,
+      "done": 1
+    },
+    "local": {
+      "evaluate_contact_state": 16
+    }
+  },
+  {
+    "case": "runs/finest_generalization/E/api/usb_a-50-yneg",
+    "log_sha256": "b567e6f4142d0791c5bde73407cbde0ca203c7647577f3a502b53f4b38b84910",
+    "model": {
+      "probe_contact": 2,
+      "apply_correction": 7,
+      "act_on_contact": 8
+    },
+    "local": {
+      "evaluate_contact_state": 17
+    }
+  },
+  {
+    "case": "runs/finest_generalization_18/added/E/api/charger-35-yneg",
+    "log_sha256": "f03c56af12ef3d143b82fe231a4838a7041a8b47e01ebc42a45a4aa79ffb6753",
+    "model": {
+      "recover_contact": 1,
+      "probe_contact": 3,
+      "apply_correction": 4,
+      "act_on_contact": 4,
+      "done": 1
+    },
+    "local": {
+      "evaluate_contact_state": 13
+    }
+  },
+  {
+    "case": "runs/finest_generalization_18/added/E/api/charger-40-ypos",
+    "log_sha256": "0db15aaf0210d0c21ff4f011f5d3f1aebfaf9e3ab72bf8f74cae6b435bdfca7a",
+    "model": {
+      "recover_contact": 1,
+      "probe_contact": 3,
+      "apply_correction": 2,
+      "act_on_contact": 3,
+      "done": 1
+    },
+    "local": {
+      "evaluate_contact_state": 10
+    }
+  },
+  {
+    "case": "runs/finest_generalization_18/added/E/api/charger-50-yneg",
+    "log_sha256": "8bc6db3f4733d422f0f4bd4584d04396a2053b1e8d4870d41ae904109cd9ef46",
+    "model": {
+      "recover_contact": 1,
+      "probe_contact": 2,
+      "apply_correction": 3,
+      "act_on_contact": 3,
+      "done": 1
+    },
+    "local": {
+      "evaluate_contact_state": 10
+    }
+  },
+  {
+    "case": "runs/finest_generalization_18/added/E/api/type_c-35-yneg",
+    "log_sha256": "d116fa4866dbce057edb05729fa1adf45ff9aba87ceb364fa716c5b64e917838",
+    "model": {
+      "recover_contact": 1,
+      "probe_contact": 2,
+      "apply_correction": 4,
+      "act_on_contact": 3,
+      "done": 1
+    },
+    "local": {
+      "evaluate_contact_state": 11
+    }
+  },
+  {
+    "case": "runs/finest_generalization_18/added/E/api/type_c-40-ypos",
+    "log_sha256": "d6651940bcee32b58007607da1b6c075e0acf71836f216e416f08961bda32905",
+    "model": {
+      "probe_contact": 3,
+      "apply_correction": 3,
+      "act_on_contact": 4,
+      "done": 1
+    },
+    "local": {
+      "evaluate_contact_state": 11
+    }
+  },
+  {
+    "case": "runs/finest_generalization_18/added/E/api/type_c-50-yneg",
+    "log_sha256": "66c7373727285d264e9caf204fd623d18dd29ac5bf7060fa4bff1c5d20842dec",
+    "model": {
+      "recover_contact": 1,
+      "probe_contact": 2,
+      "apply_correction": 8,
+      "act_on_contact": 8,
+      "done": 1
+    },
+    "local": {
+      "evaluate_contact_state": 20
+    }
+  },
+  {
+    "case": "runs/finest_generalization_18/added/E/api/usb_a-35-ypos",
+    "log_sha256": "407ec9851cb539552d8a9fab7db1e12c56cdc00a995d50884d3584b84f169ee9",
+    "model": {
+      "probe_contact": 1,
+      "apply_correction": 1,
+      "done": 1
+    },
+    "local": {
+      "evaluate_contact_state": 3
+    }
+  },
+  {
+    "case": "runs/finest_generalization_18/added/E/api/usb_a-40-yneg",
+    "log_sha256": "a1d38a5b71b385a528d93a2b8821b13814b3573c8291102a7e58638f2d1881a0",
+    "model": {
+      "recover_contact": 1,
+      "probe_contact": 2,
+      "apply_correction": 6,
+      "act_on_contact": 8,
+      "done": 1
+    },
+    "local": {
+      "evaluate_contact_state": 17
+    }
+  },
+  {
+    "case": "runs/finest_generalization_18/added/E/api/usb_a-50-ypos",
+    "log_sha256": "6e4d0ddcb1647a428cf8fe8e23b3863477d539d684c8f3fbad1dcbf4d823fb7e",
+    "model": {
+      "probe_contact": 2,
+      "apply_correction": 10,
+      "act_on_contact": 9
+    },
+    "local": {
+      "evaluate_contact_state": 21
+    }
+  }
+]

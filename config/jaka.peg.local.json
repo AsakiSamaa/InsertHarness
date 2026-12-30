@@ -1,0 +1,82 @@
+{
+  "station": "jaka.yaml",
+  "observation_model": "cameras/calibration/REPLACE_DUAL_CAMERA_RESULT.json",
+  "workspace_axes": "xyz",
+  "gripper_config": "teleop/config_dm_tac_g.yaml",
+  "flange_T_hand": [
+    [
+      1,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      1,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      1,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      1
+    ]
+  ],
+  "raw_moment_origin_flange_m": "REPLACE_WITH_MEASURED_XYZ_M",
+  "wrench_profile": "teleop/calibration/results/REPLACE_PAYLOAD_FIT.json",
+  "wrench_validation": "teleop/calibration/results/REPLACE_PAYLOAD_HOLDOUT.json",
+  "stroke_m": "REPLACE_WITH_MEASURED_GRIPPER_STROKE_M",
+  "step_limit": 36000,
+  "status_10004": false,
+  "max_step_mm": 200.0,
+  "max_turn_deg": 10.0,
+  "speed_mm_s": 20.0,
+  "rotation_speed_deg_s": 1.5,
+  "seek_mm_s": 1.0,
+  "feed_mm_s": 1.0,
+  "force_stop_N": 10.0,
+  "free_stop_N": 10.0,
+  "contact_stop_N": 10.0,
+  "moment_stop_Nm": 8.0,
+  "insertion_motion": {
+    "free_joint_rad_s": 0.3,
+    "rotation_speed_deg_s": 10.0,
+    "tare_duration_s": 1.0,
+    "force_stop_N": 80.0,
+    "contact_stop_N": 80.0,
+    "contact_limits": {
+      "force_N": 50.0,
+      "lateral_N": 30.0,
+      "moment_Nm": 5.0
+    },
+    "probe_rcm": {
+      "probe_mm": 0.02,
+      "probe_mrad": 1.0,
+      "correction_mm": 0.04,
+      "correction_mrad": 2.0,
+      "settle_min_s": 0.5,
+      "settle_max_s": 1.5
+    },
+    "unload_limits": {
+      "free_force_N": 5.0,
+      "free_moment_Nm": 1.0,
+      "residual_force_N": 10.0,
+      "residual_moment_Nm": 2.5,
+      "speed_mm_s": 0.4,
+      "relief_stroke_mm": 0.1,
+      "direction_deadband_N": 0.35,
+      "retreat_mm": 1.0,
+      "extended_mm": 3.0,
+      "return_mm": 1.0,
+      "max_path_mm": 5.0,
+      "timeout_s": 15.0
+    }
+  }
+}

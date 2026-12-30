@@ -1,0 +1,3 @@
+[
+  {"evidence":"从当前双机观测开始","intent":"测量目标与对齐关系","steps":[{"skill":"locate"},{"skill":"measure_alignment"}]}
+]

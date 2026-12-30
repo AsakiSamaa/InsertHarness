@@ -1,0 +1,70 @@
+[
+  {
+    "evidence": "圆销固定在工具末端，使用 seed 1 的离线轨迹",
+    "intent": "按四点轨迹下降至孔口附近",
+    "steps": [
+      {"skill": "locate", "id": "initial-h1", "feature": "rim"},
+      {"skill": "select_hole", "measurement_id": "latest"},
+      {
+        "skill": "move_path",
+        "via_1": [
+          -114,
+          482,
+          765
+        ],
+        "via_2": [
+          -114,
+          482,
+          755
+        ],
+        "target": [
+          -114,
+          482,
+          745.5
+        ]
+      }
+    ]
+  },
+  {
+    "evidence": "已到观察点",
+    "intent": "静止采样后向下寻触",
+    "steps": [
+      {
+        "skill": "reference_wrench"
+      },
+      {
+        "skill": "move_to_contact",
+        "max_dist_mm": 1.0
+      },
+      {
+        "skill": "get_contact_response"
+      }
+    ]
+  },
+  {
+    "evidence": "回放预设试探方向",
+    "intent": "获取正负 Ry 试探和回程信息",
+    "steps": [
+      {
+        "skill": "probe_contact",
+        "axis": "ry_mrad"
+      },
+      {
+        "skill": "get_contact_response"
+      }
+    ]
+  },
+  {
+    "evidence": "回放固定方向，不依靠评分选择动作",
+    "intent": "做一次正向 Ry 微调并读响应",
+    "steps": [
+      {
+        "skill": "apply_correction",
+        "direction": "+ry"
+      },
+      {
+        "skill": "get_contact_response"
+      }
+    ]
+  }
+]

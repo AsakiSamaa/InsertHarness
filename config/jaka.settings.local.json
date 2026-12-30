@@ -1,0 +1,13 @@
+{
+  "api": "openai",
+  "api_base": "https://api.openai.com/v1",
+  "api_key_file": "",
+  "model": "gpt-6-astra",
+  "responses": true,
+  "reasoning_effort": "low",
+  "stream": false,
+  "auto_capture": true,
+  "sam3_url": "",
+  "script": "",
+  "max_tokens": 4096
+}
