@@ -46,12 +46,26 @@ class PegInHoleEnv:
         seed=0,
         pick=False,
         hand_frame=False,
+        cameras=None,
+        finest_kind=None,
+        layout_xy_mm=(0., 0.),
     ):
         self.pick = pick
         self.hand_frame = hand_frame
         if hand_frame and not pick:
             raise ValueError("hand_frame needs the free-peg task")
-        self.model = m = build_model(clearance_mm, use_meshes=use_meshes, pick=pick)
+        self.cameras = cameras
+        if cameras and (cameras.width, cameras.height) != (width, height):
+            raise ValueError("camera intrinsics and render size must agree")
+        self._layout = _vector(layout_xy_mm, 2, "layout_xy_mm") / 1000
+        self._part = None
+        if finest_kind is not None:
+            from .finest_parts import part
+
+            self._part = part(finest_kind)
+            clearance_mm = self._part.clearance_mm
+        self.model = m = build_model(clearance_mm, use_meshes=use_meshes, pick=pick,
+                                     cameras=cameras, finest_kind=finest_kind)
         self.data = mj.MjData(m)
         self._ik = mj.MjData(m)
         self._tip = m.site("tip").id
@@ -64,6 +78,7 @@ class PegInHoleEnv:
         self._mount = m.body("robotiq_base_mount").id
         self._wrist_site = m.site("tool_wrench_site").id
         self._peg = m.geom("peg").id
+        self._part_geom = m.geom_bodyid == m.geom_bodyid[self._peg]
         self._bottom = m.geom("bottom").id
         self._nsub = round(1 / (CONTROL_HZ * m.opt.timestep))
         self.clearance_mm = clearance_mm
@@ -135,6 +150,7 @@ class PegInHoleEnv:
             raise ValueError("the entire peg must start above the plate, up to 150 mm")
         m, d = self.model, self.data
         mj.mj_resetData(m, d)
+        d.mocap_pos[self._fixture, :2] += self._layout
         # Use the nominal entry only. XY randomization moves the fixture, never the cameras.
         self._target = (
             d.mocap_pos[self._fixture] + m.site_pos[self._entry] + [0, 0, height_mm / 1000]
@@ -147,13 +163,16 @@ class PegInHoleEnv:
             )
             if np.max(np.abs(peg_xy)) > 25:
                 raise ValueError("peg offset must be within 25 mm per axis")
-            d.joint("free_peg").qpos[:2] += peg_xy / 1000
+            d.joint("free_peg").qpos[:2] += self._layout + peg_xy / 1000
             d.qpos[6:8] = d.ctrl[6:] = 0.006
-            self._target[:2] = [-0.17, 0.525]
+            self._target[:2] = self._layout + [-0.17, 0.525]
             if self.hand_frame:
                 self._target[2] += 0.05
             self._start_z = d.joint("free_peg").qpos[2]
             self._lifted = self._inserted = self._released = False
+            self._withdrawn = False
+            self._milestones = {}
+            self._run_peak_force = 0.
         self._rotation = _rotation(np.r_[tilt, 0.0]) @ _rotation(_vector([0., 0., yaw_deg], 3, "yaw_deg")) @ DOWN
         d.mocap_pos[self._fixture, :2] += xy / 1000
         d.qpos[:6] = self._solve(self._target, self._rotation, HOME)
@@ -163,7 +182,8 @@ class PegInHoleEnv:
         mj.mj_forward(m, d)
         if d.ncon and (
             not self.pick
-            or any(set(g) != {self._peg, m.geom("table_top").id} for g in d.contact.geom)
+            or any(m.geom("table_top").id not in g or not self._part_geom[g].any()
+                   for g in d.contact.geom)
         ):
             raise RuntimeError("unexpected contact in initial configuration")
         self._held = 0
@@ -189,7 +209,7 @@ class PegInHoleEnv:
     def _contacts(self):
         # Capture short impacts even if contact has ceased at the 100 Hz boundary.
         pairs = self.data.contact.geom
-        mask = (pairs == self._peg).any(axis=1)
+        mask = self._part_geom[pairs].any(axis=1)
         if self.pick:
             pad_contacts = [((pairs == pad).any(axis=1) & mask) for pad in self._pads]
             if all(hit.any() for hit in pad_contacts):
@@ -258,7 +278,23 @@ class PegInHoleEnv:
         ):
             raise RuntimeError(f"MuJoCo integration failed. Warning counts {d.warning.number}")
         valid = self._geometry()["seated"]
-        if self.pick:
+        if self._part is not None:
+            # Require a physical release and both pads clear of the entire part.
+            self._run_peak_force = max(self._run_peak_force, self._peak_force)
+            pairs = d.contact.geom
+            touching = self._part_geom[pairs].any(axis=1) & np.isin(pairs, self._pads).any(axis=1)
+            gap_mm = 12 + 1000 * sum(d.qpos[6:8])
+            self._released = bool(self._lifted and not touching.any() and gap_mm > self._part.grip_width_mm + 1)
+            pad_bottom = min(d.geom_xpos[i, 2] - abs(d.geom_xmat[i].reshape(3, 3)[2]) @ m.geom_size[i]
+                             for i in self._pads)
+            peg_top = d.site_xpos[self._tip, 2] + self._part.length_mm / 1000
+            self._withdrawn = bool(self._released and pad_bottom > peg_top + .01)
+            valid = valid and self._inserted and self._withdrawn and self._bottom_contact
+            for name, reached in (("lifted", self._lifted), ("seated_in_grasp", self._inserted),
+                                  ("released", self._released), ("withdrawn", self._withdrawn)):
+                if reached and name not in self._milestones:
+                    self._milestones[name] = float(d.time)
+        elif self.pick:
             self._released = bool(
                 self._lifted
                 and min(d.qpos[6:8]) > 0.003
@@ -305,6 +341,8 @@ class PegInHoleEnv:
 
     def _geometry(self):
         d = self.data
+        if self._part is not None:
+            return self._part.geometry(d)
         offset = d.site_xpos[self._tip] - d.site_xpos[self._entry]
         axis = d.site_xmat[self._tip].reshape(3, 3)[:, 2]
         depth = -offset[2]
@@ -330,6 +368,8 @@ class PegInHoleEnv:
         """Privileged diagnostics for evaluation, separate from observations."""
         return dict(
             **self._geometry(),
+            **(dict(withdrawn=self._withdrawn, milestones_s=self._milestones.copy(),
+                    episode_peak_force_N=self._run_peak_force) if self._part is not None else {}),
             **(
                 {
                     "lifted": self._lifted,
@@ -370,6 +410,8 @@ class PegInHoleEnv:
             K = np.array(
                 [[focal, 0, (self.width - 1) / 2], [0, focal, (self.height - 1) / 2], [0, 0, 1]]
             )
+            if self.cameras is not None:
+                K = self.cameras.K[name].copy()
             T = np.eye(4)
             T[:3, :3] = self.data.cam_xmat[i].reshape(3, 3) @ np.diag([1.0, -1.0, -1.0])
             T[:3, 3] = self.data.cam_xpos[i]

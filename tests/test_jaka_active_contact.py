@@ -106,23 +106,23 @@ def test_compaction_leaves_signed_returns_and_full_archive():
     assert len(payload(sent)) + len(json.dumps(f.log.brief())) < len(before) + len(payload(f.log.state))
 
 
-def test_bottom_candidate_reports_uncertainty_and_preserves_grip():
+def test_quiet_stop_reports_motion_measurements_and_preserves_grip():
     f = fixture()
     f.p.floor = 4.0
     f.p.pose[2, 3] = 0.141
     result = f.host._guarded_insert(search_pattern="straight", travel_limit_mm=6.0)
     f.log.record(f.host, "attempt_insertion", result)
     data = f.log.brief()
-    assert data["stop_reason"] == "bottom_candidate" and not data["controller"]["success"]
+    assert data["stop_reason"] == "quiet_stop" and "success" not in data["controller"]
     v = verification(dict(holding=True, insertion=result))
     assert "goal_met" not in v and "seated" not in v
-    assert v["entered"] and v["holding"] and v["bottom_candidate"]
+    assert v["holding"] and v["stop_observation"]["condition"] == "quiet_stop"
     assert v["insert_depth_mm"] == pytest.approx(4, abs=0.021)
-    assert v["target_depth_mm"] is None and v["insertion_controller_report"] is False
-    for reason in ("jam", "travel_limit", "timeout"):
+    assert v["target_depth_mm"] is None and "insertion_controller_report" not in v
+    for reason in ("travel_limit", "timeout"):
         trace = dict(result["force_trace_summary"], reason=reason)
         sample = verification(dict(holding=True, insertion=dict(result, force_trace_summary=trace)))
-        assert not sample["bottom_candidate"] and sample["stop_reason"] == reason
+        assert "bottom_candidate" not in sample and sample["stop_reason"] == reason and sample["stop_observation"] is None
         assert sample["insert_depth_mm"] == v["insert_depth_mm"]
 
 
@@ -196,7 +196,7 @@ def test_real_verify_reads_two_current_caps_without_releasing(seated):
     b.scene = pair(shift=0.12, blind=True)
     occluded = b.send(dict(skill="check_alignment", mode="verify"))
     assert occluded["event"] == "insertion_observed"
-    assert occluded["last_result"]["data"]["entered"]
+    assert "entered" not in occluded["last_result"]["data"]
     assert occluded["last_result"]["data"]["holding"]
 
 
@@ -209,10 +209,10 @@ def test_unknown_depth_verification_uses_live_caps_and_never_claims_seating(seat
     result = json.loads(b.submit("run_plan", action=dict(skill="check_alignment", mode="verify")))
     data = result["last_result"]["data"]
     assert result["event"] == "insertion_observed", data
-    assert data["holding"] and data["bottom_candidate"] and not data["issues"]
+    assert data["holding"] and data["stop_reason"] == "quiet_stop" and not data["issues"]
     assert result["state"]["depths"]["last_feed_depth_mm"] == pytest.approx(20, abs=0.021)
     assert data["visual_depth_mm"] == pytest.approx(20.0, abs=0.3)
-    assert "seated" not in data and data["target_depth_mm"] is None and data["insertion_controller_report"] is False
+    assert "seated" not in data and data["target_depth_mm"] is None and "insertion_controller_report" not in data
     assert b.s.report(dict(status="done"))["success"] is None
     b.scene = pair(shift=0.12, blind=True)
     assert b.send(dict(skill="check_alignment", mode="verify"))["event"] == "insertion_observed"
@@ -265,6 +265,6 @@ def test_missing_stereo_at_verification_keeps_controller_facts(seated):
     result = b.send(dict(skill="check_alignment", mode="verify"))
     facts = result["last_result"]["data"]
     assert result["event"] == "insertion_observed"
-    assert facts["holding"] and facts["entered"] and facts["insert_depth_mm"] == 20.
+    assert facts["holding"] and "entered" not in facts and facts["insert_depth_mm"] == 20.
     assert facts["visual_depth_mm"] is None and facts["visual_issue"] == "sync_timeout"
     assert "goal_met" not in facts and b.s.report(dict(status="done"))["success"] is None

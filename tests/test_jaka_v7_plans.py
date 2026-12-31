@@ -196,6 +196,38 @@ def test_jam_allows_diagnostics_and_cancels_physical_suffix(held):
     r = submit(b, dict(skill="act_on_contact", target_depth_mm=10), dict(skill="get_contact_response"),
                dict(skill="act_on_contact", state="entered"))
     assert r["event"] == "contact_feedback" and r["discarded_steps"] == 1, r
-    assert r["attempted_steps"][0]["data"]["stop_reason"] == "jam"
+    assert r["attempted_steps"][0]["data"]["stop_reason"] == "advance_stall"
     assert r["last_result"]["skill"] == "get_contact_response"
     assert b.ep.robot_calls["guarded_insert"] == 1
+
+
+def test_feed_observations_in_plans_queries_and_prior_frames(held):
+    from src.planning.workpiece import Workpiece
+
+    b, arm = held
+    arm.floor = 4.
+    b.h.workpiece = Workpiece.parse(dict(name="short", section=dict(shape="circle", diameter_mm=10),
+                                         hole_depth_mm=3.9))
+    r = submit(b, dict(skill="act_on_contact", target_depth_mm=4.),
+               dict(skill="check_alignment", mode="verify"), dict(skill="get_contact_response"),
+               contact_state="bottomed")
+    feed, check, _ = r["attempted_steps"]
+    assert r["agent_contact_state"] == "bottomed"
+    assert r["workpiece"]["hole_depth_mm"] == 3.9
+    assert r["contact_evidence"]["controller"]["target_depth_mm"] == 4.
+    obs = r["contact_evidence"]["stop_observation"]
+    assert obs["condition"] == "target_window" and obs["window_s"] >= .16
+    assert feed["data"]["stop_reason"] == check["data"]["stop_reason"] == obs["condition"]
+    assert feed["data"]["stop_observation"] == obs
+    assert r["last_result"]["data"]["response"]["motion_evidence"]["axial_trace"]["stop_observation"] == obs
+    assert b.h.insertion["success"] and b.h.insertion["force_trace_summary"]["reason"] == "seated"
+    b.v.archive_alignment()
+    for result_id, fields in ((feed["result_id"], ["motion", "response", "stop_observation"]),
+                              (b.v.previous_alignment_id, ["depths", "contact", "verification"])):
+        saved = submit(b, dict(skill="inspect", result_id=result_id, fields=fields), plan_id="view-" + result_id)
+        assert saved["last_result"]["status"] == "ok"
+        assert "target_window" in json.dumps(saved["last_result"]["data"])
+        for receipt in (saved, r):
+            for private in ("bottom_evidence", "seated", "bottom_candidate", "insertion_controller_report",
+                            "success", "entered"):
+                assert f'"{private}"' not in json.dumps(receipt)

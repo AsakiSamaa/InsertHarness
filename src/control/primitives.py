@@ -196,6 +196,9 @@ class _Scan:
 class ContactPrimitives:
     """The caller supplies a fresh robot observation and one paced incremental command."""
 
+    max_depth_mm = 25.0
+    max_seek_mm = 30.0
+
     def __init__(self, observe, command, *, period_s=0.01, entry_drop_mm=0.065, station_rates=False,
                  limits=None, protection_axis=HOLE_AXIS):
         if not (period_s is None and entry_drop_mm is None) and not (
@@ -306,7 +309,7 @@ class ContactPrimitives:
             raise MotionStop("contact control unavailable")
         a = unit_axis(axis)
         if not (
-            0.05 <= speed <= 2 and MIN_AXIAL_N <= force_limit <= MAX_AXIAL_N and 0 < max_dist <= 30
+            0.05 <= speed <= 2 and MIN_AXIAL_N <= force_limit <= MAX_AXIAL_N and 0 < max_dist <= self.max_seek_mm
         ):
             raise ValueError("invalid probe speed, force or distance")
         if self.dt == SLOW_PERIOD_S and not self.station_rates:
@@ -362,7 +365,7 @@ class ContactPrimitives:
         f_down is the axial resistance at which forward motion stops. It is
         never a request to restore pressure. A travel bound cannot prove seating.
         """
-        from src.control.bottom_contact import BottomContact
+        from src.control.bottom_contact import BottomContact, FeedWindow
 
         if self.entry_drop_mm is None:
             raise MotionStop("contact control unavailable")
@@ -371,14 +374,14 @@ class ContactPrimitives:
         if unknown:
             if (
                 type(travel_limit_mm) not in (float, int)
-                or not 3 <= travel_limit_mm <= 25
+                or not 3 <= travel_limit_mm <= self.max_depth_mm
                 or self.mouth_mm is None
             ):
                 raise ValueError("unknown depth requires a measured mouth and a travel bound")
         detector = BottomContact(period_s=self.dt)
         limit = travel_limit_mm if unknown else z_target
-        if not MIN_AXIAL_N <= f_down <= MAX_AXIAL_N or not 0.5 <= limit <= 25:
-            raise ValueError("force must be 0.4 to 5.0 N, target depth 0.5 to 25 mm")
+        if not MIN_AXIAL_N <= f_down <= MAX_AXIAL_N or not 0.5 <= limit <= self.max_depth_mm:
+            raise ValueError(f"force must be 0.4 to 5.0 N, target depth 0.5 to {self.max_depth_mm:g} mm")
         if search_pattern not in ("spiral", "wiggle", "none"):
             raise ValueError("unknown search pattern")
         a = unit_axis(axis)
@@ -408,6 +411,7 @@ class ContactPrimitives:
         first_touch = None
         stall_at = None
         stable = None
+        stop_window = None
         samples = 0
         dt = self.dt
         slow = self.station_limits
@@ -429,7 +433,8 @@ class ContactPrimitives:
             side = float(np.linalg.norm(lateral))
             peak_normal = max(peak_normal, normal)
             peak_side = max(peak_side, side)
-            peak_torque = max(peak_torque, float(np.linalg.norm(w[3:])))
+            moment = float(np.linalg.norm(w[3:]))
+            peak_torque = max(peak_torque, moment)
             total += normal
             samples += 1
             now = s["time_s"]
@@ -541,18 +546,18 @@ class ContactPrimitives:
                 searching=searching,
                 axial_N=normal,
                 lateral_N=side,
-                moment_Nm=float(np.linalg.norm(w[3:])),
+                moment_Nm=moment,
                 turning=turning or (not p.align_deg and np.linalg.norm(tilt) > 0.03),
                 setpoint_N=f_down,
             )
-            # A target is known only as well as the tip estimate. Within that error a
-            # quiet stop needs verify_bottom. It is neither a jam nor a confirmed seat.
+            # Near the target a quiet stop alone cannot distinguish a jam from seating.
             if stopped and (unknown or z_target - self.near_target_mm <= depth < z_target - 0.35):
                 reason = "bottom_candidate"
+                condition, stop_window = "quiet_stop", detector.window
                 break
             if loaded and (entered or scan.finished):
                 if stall_at is None:
-                    stall_at = (now, depth)
+                    stall_at = FeedWindow(now, depth)
                 if (
                     not unknown
                     and entered
@@ -561,15 +566,17 @@ class ContactPrimitives:
                     and side < 0.45
                     and normal <= 1.6 * f_down
                 ):
-                    if stable is None or abs(depth - stable[1]) > 0.06:
-                        stable = (now, depth)
-                    elif now - stable[0] >= 0.16:
+                    if stable is None or abs(depth - stable.start_depth_mm) > 0.06:
+                        stable = FeedWindow(now, depth)
+                    stable.record(normal, side, moment)
+                    if now - stable.start_s >= 0.16:
                         reason = "seated"
+                        condition, stop_window = "target_window", stable
                         break
                 else:
                     stable = None
-                if depth - stall_at[1] > 0.03:
-                    stall_at = (now, depth)
+                if depth - stall_at.start_depth_mm > 0.03:
+                    stall_at = FeedWindow(now, depth)
                 patience = 0.65 if not unknown and depth >= z_target - 0.35 else 0.32
                 if turning:
                     # Turning under load may free the part. Judge the stop only after it ends.
@@ -577,13 +584,17 @@ class ContactPrimitives:
                     if depth - align_depth > 0.03:
                         align_since, align_depth = now, depth
                     if now - align_since <= ALIGN_PATIENCE_S:
-                        stall_at = (now, depth)
+                        stall_at = FeedWindow(now, depth)
                 elif detector.pending:
                     patience = max(patience, 1.0)  # Let the quiet-stop window finish first.
-                if now - stall_at[0] > patience:
+                stall_at.record(normal, side, moment)
+                if now - stall_at.start_s > patience:
                     reason = "jam" if entered else "search_exhausted"
                     if entered and not unknown and depth >= z_target - self.near_target_mm:
                         reason = "bottom_candidate"
+                        condition, stop_window = "near_target_stall", stall_at
+                    elif entered:
+                        condition, stop_window = "advance_stall", stall_at
                     break
             else:
                 stable = stall_at = None
@@ -617,6 +628,20 @@ class ContactPrimitives:
             s = self._step(s, dt * (feed * a + velocity @ uv), dr @ uv)
             tilt += dr
             self.tilt_offset = tilt @ uv
+        # A quiet-stop pulse can precede a different stop. Report only the
+        # window that actually ended the feed, using its own start and extrema.
+        observation = None
+        if stop_window is not None:
+            observation = dict(
+                condition=condition, time_s=now, depth_mm=depth,
+                target_gap_mm=None if unknown else z_target - depth,
+                axial_N=normal, lateral_N=side, moment_Nm=moment,
+                window_s=now - stop_window.start_s, window_samples=stop_window.samples,
+                window_start_depth_mm=stop_window.start_depth_mm,
+                depth_change_mm=depth - stop_window.start_depth_mm,
+                axial_min_N=stop_window.axial_min_N, axial_max_N=stop_window.axial_max_N,
+                lateral_peak_N=stop_window.lateral_peak_N, moment_peak_Nm=stop_window.moment_peak_Nm,
+            )
         return Insertion(
             reason == "seated",
             depth,
@@ -627,6 +652,7 @@ class ContactPrimitives:
                 "target_depth_mm": z_target,
                 "travel_limit_mm": travel_limit_mm,
                 "bottom_evidence": detector.summary(),
+                "stop_observation": observation,
                 "abort": None if abort is None else abort.info,
                 "peak_tip_bending_nmm": bend_peak,
                 "final_tip_bending_nmm": bending,

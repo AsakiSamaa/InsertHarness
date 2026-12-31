@@ -6,6 +6,42 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 
+def feed_trace(trace):
+    """Project measurements before deriving receipts, queries and alignment history.
+
+    Internal diagnostics remain in the local action record. Legacy traces may
+    lack the measurements needed to distinguish two ways of stopping.
+    """
+    if not trace:
+        return None
+    fields = (
+        "resumed", "force_reference", "target_depth_mm", "travel_limit_mm", "abort",
+        "peak_tip_bending_nmm", "final_tip_bending_nmm", "align_limit_deg", "align_saturated",
+        "samples", "elapsed_s", "feed_mm_s", "timeout_s", "first_contact_mm", "pattern",
+        "search_started", "search_samples", "measured_sweep_mm", "requested_radius_mm",
+        "axial_control", "axial_resistance_N", "peak_axial_n", "mean_axial_n",
+        "peak_lateral_n", "peak_moment_nm", "radius_mm", "final_offset_mm", "tilt_deg",
+    )
+    measured = {k: trace[k] for k in fields if k in trace}
+    reason = trace.get("reason")
+    observation = trace.get("stop_observation")
+    if reason in ("seated", "bottom_candidate", "jam"):
+        measured["reason"] = (observation or {}).get("condition", "feed_stopped")
+        measured["stop_observation"] = observation
+    else:
+        measured["reason"] = "load_outside_surface_window" if reason == "unexpected_surface" else reason
+    return measured
+
+
+def feed_record(feed):
+    """Keep the measured part of the last feed when changing reference frames."""
+    if not feed:
+        return None
+    fields = ("inserted_depth", "tip_after_mm", "unloaded_mm", "end_policy", "abort", "replan_required")
+    return dict({k: feed[k] for k in fields if k in feed},
+                force_trace_summary=feed_trace(feed.get("force_trace_summary")))
+
+
 def wrench_report(row):
     active = row.get("active_tcp")
 
@@ -66,6 +102,9 @@ def contact_report(host, log, ref_id, cycle=None, result=None):
         response=response,
         validity="completed_pre_unload" if log.state else "unavailable",
     )
+    trace = previous.get("axial_trace")
+    if trace:
+        history.update(stop_reason=trace["reason"], stop_observation=trace.get("stop_observation"))
     if not cycle or cycle.name != "probe_contact":
         return history
     result = result or {}
@@ -227,20 +266,18 @@ def alignment(jaw, grasp, hole):
 def verification(sample):
     """Report observations, without scoring the agent or assuming a stop means seating."""
     feed = sample.get("insertion") or {}
-    trace = feed.get("force_trace_summary") or {}
+    trace = feed_trace(feed.get("force_trace_summary")) or {}
     lost = (sample.get("hand") or {}).get("dm_grasp") == 3
     cap = sample.get("cap") or {}
     depth = feed.get("inserted_depth")
     return dict(
         holding=False if lost else sample.get("holding"),
         slip_detected=True if lost else None,
-        entered=trace.get("entered"),
         stop_reason=trace.get("reason"),
-        bottom_candidate=trace.get("reason") == "bottom_candidate",
+        stop_observation=trace.get("stop_observation"),
         target_depth_mm=trace.get("target_depth_mm"),
         insert_depth_mm=depth,
         depth_source="last_guarded_feed" if depth is not None else None,
-        insertion_controller_report=feed.get("success"),
         visual_depth_mm=sample.get("visual_depth_mm"),
         visual_issue=sample.get("visual_issue"),
         cap_center_mm=cap.get("center_mm"),

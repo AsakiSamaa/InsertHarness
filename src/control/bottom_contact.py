@@ -1,12 +1,13 @@
 """Passive quiet-stop detector for one insertion attempt.
 
 It only recognises "advanced after entry, then stopped under steady axial load".
-An axial jam, a step or debris can look the same, so a candidate is a request to
-run verify_bottom. It never establishes seating or authorises release. No
+An axial jam, a step or debris can look the same. A candidate does not trigger
+verify_bottom, establish seating or authorise release. No
 actuator, force limit or travel limit is implemented here.
 """
 
-from math import isfinite
+from dataclasses import dataclass
+from math import inf, isfinite
 from numbers import Real
 
 from src.control.primitives import MAX_AXIAL_N, MAX_FEEDBACK_GAP_S, MIN_AXIAL_N, SLOW_PERIOD_S
@@ -15,6 +16,26 @@ STOP_FRACTION = 0.70  # Below this share of the setpoint the part still slides, 
 HELD_FRACTION = 0.85
 MIN_ADVANCE_MM, MIN_DEPTH_MM = 0.50, 1.0
 HOLD_S, HOLD_SAMPLES, CREEP_MM = 0.18, 6, 0.05
+
+
+@dataclass
+class FeedWindow:
+    """Measurements from the first through the last sample of one stop window."""
+
+    start_s: float
+    start_depth_mm: float
+    samples: int = 0
+    axial_min_N: float = inf
+    axial_max_N: float = -inf
+    lateral_peak_N: float = 0.
+    moment_peak_Nm: float = 0.
+
+    def record(self, axial, lateral, moment):
+        self.samples += 1
+        self.axial_min_N = min(self.axial_min_N, axial)
+        self.axial_max_N = max(self.axial_max_N, axial)
+        self.lateral_peak_N = max(self.lateral_peak_N, lateral)
+        self.moment_peak_Nm = max(self.moment_peak_Nm, moment)
 
 
 class BottomContact:
@@ -33,14 +54,13 @@ class BottomContact:
     def _hold_off(self, reason):
         """Drop the stop window but keep the insertion progress already earned."""
         self._reason = reason
-        self._stall = None
+        self.window = None
         self._hold = 0.0
-        self._steady_samples = 0
         return False
 
     @property
     def pending(self):
-        return self._candidate is None and self._stall is not None
+        return self._candidate is None and self.window is not None
 
     def update(self, *, time_s, depth_mm, entered, searching, axial_N, lateral_N, moment_Nm,
                setpoint_N, turning=False) -> bool:
@@ -82,13 +102,12 @@ class BottomContact:
             return self._hold_off("off_axis")
         if ratio > 1.6:
             return self._hold_off("overshoot")
-        if self._stall is None or abs(depth - self._stall[1]) > CREEP_MM:
-            self._stall = now, depth
-            self._steady_samples = 0
-        self._hold = now - self._stall[0]
-        self._steady_samples += 1
+        if self.window is None or abs(depth - self.window.start_depth_mm) > CREEP_MM:
+            self.window = FeedWindow(now, depth)
+        self._hold = now - self.window.start_s
+        self.window.record(force, side, moment)
         self._reason = "checking_stop"
-        if self._hold < HOLD_S or self._steady_samples < HOLD_SAMPLES or ratio < HELD_FRACTION:
+        if self._hold < HOLD_S or self.window.samples < HOLD_SAMPLES or ratio < HELD_FRACTION:
             return False
         self._candidate = depth
         self._reason = "bottom_candidate"
@@ -103,5 +122,5 @@ class BottomContact:
             "free_advance_mm": self._advance,
             "sliding_peak_N": self._slide_peak,
             "stable_s": self._hold,
-            "stable_samples": self._steady_samples,
+            "stable_samples": self.window.samples if self.window is not None else 0,
         }

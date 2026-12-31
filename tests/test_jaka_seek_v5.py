@@ -34,7 +34,10 @@ def seek(b, distance, **params):
     reply = b.send(dict(skill="move_to_contact", max_dist_mm=distance, **params))
     receipt = reply["last_result"]
     assert reply["event"] == "contact_feedback" and receipt["status"] == "ok", receipt
-    assert receipt["skill"] == "move_to_contact" and not reply["images"]
+    assert receipt["skill"] == "move_to_contact"
+    photo = reply["observations"][-1]
+    assert photo["after_result_id"] == receipt["result_id"] and photo["available"]
+    assert {im["camera"] for im in reply["images"] if im["obs_id"] == photo["obs_id"]} == {"over_shoulder", "wrist"}
     data = receipt["data"]
     assert data["actual_tcp_mm"] == pytest.approx(reply["actual_tcp"]["xyz_mm"])
     return data
@@ -106,7 +109,7 @@ def test_direct_feed_and_travel_without_contact_both_allow_insertion(held, seek_
         assert b.h.insertion is None and not b.s.possible_contact
     reply = b.send(dict(skill="act_on_contact", target_depth_mm=4))
     assert reply["last_result"]["status"] == "ok", reply["last_result"]
-    assert reply["contact_evidence"]["stop_reason"] == "seated"
+    assert reply["contact_evidence"]["stop_reason"] == "target_window"
     assert b.ep.robot_calls.get("move_until_contact", 0) == int(seek_first)
     assert b.ep.robot_calls["guarded_insert"] == 1
 
@@ -120,7 +123,7 @@ def test_unobstructed_seek_inside_hole_can_continue_from_actual_depth(held):
     reply = b.send(dict(skill="act_on_contact", state="entered", target_depth_mm=6))
     assert reply["last_result"]["status"] == "ok", reply["last_result"]
     controller = reply["contact_evidence"]["controller"]
-    assert controller["resumed"] and controller["feed_after_entry_mm"] == pytest.approx(2.75, abs=0.02)
+    assert controller["resumed"] and reply["contact_evidence"]["measured_dz_mm"] == pytest.approx(2.75, abs=0.02)
 
 
 def test_zero_axis_neither_moves_nor_invalidates_an_observed_probe(held):
@@ -167,13 +170,13 @@ def test_seek_keeps_last_feed_as_history_only(held):
     b, arm = held
     arm.floor = 4
     feed = b.send(dict(skill="act_on_contact", target_depth_mm=4))
-    assert feed["contact_evidence"]["stop_reason"] == "seated"
+    assert feed["contact_evidence"]["stop_reason"] == "target_window"
     arm.floor = 6
     assert seek(b, 0.5)["result"] == "no_contact"
     reply = b.send(dict(skill="check_alignment", mode="verify"))
     current = reply["last_result"]["data"]
     assert current["holding"] and current["stop_reason"] is None
-    assert current["insert_depth_mm"] is current["insertion_controller_report"] is None
+    assert current["insert_depth_mm"] is None and "insertion_controller_report" not in current
     depths = reply["state"]["depths"]
     assert depths["last_feed_depth_mm"] == pytest.approx(4, abs=0.02)
     assert depths["target_insert_depth_mm"] == 4
@@ -307,8 +310,13 @@ def test_new_contact_parameters_pass_the_plan_boundary(held):
         receipt = b.send(dict(skill="act_on_contact", target_depth_mm=4, **bad))["last_result"]
         assert receipt["status"] == "blocked" and arm.t == before, receipt
     checked = b.send(dict(skill="verify_bottom", expected_depth_mm=4))
-    # This virtual plane never pushes back with more than 2 N, so it gives way under the 4 N press.
-    assert checked["last_result"]["data"]["bottom"]["verdict"] == "false_floor", checked["last_result"]
-    assert not b.s.over and checked["last_result"]["data"]["unload"]["status"] == "unchanged"
+    result = checked["last_result"]["data"]
+    measured = result["bottom"]
+    assert "verdict" not in measured and measured["expected_depth_mm"] == 4
+    assert measured["datum"] == "contact" and measured["force_limit_N"] == 1.
+    assert len(measured["presses"]) == len(measured["releases"]) == 2
+    assert [s["direction"] for s in measured["shifts"]] == ["+jaw_y", "-jaw_y"]
+    assert measured["shifts"][0]["direction_base"] == pytest.approx([0., -1., 0.])
+    assert not b.s.over and result["unload"]["trigger"] == "none"
     seen = b.send(dict(skill="check_alignment", mode="verify"))["last_result"]["data"]
-    assert seen["bottom_check"]["verdict"] == "false_floor" and seen["holding"]
+    assert seen["bottom_check"] == measured and seen["holding"]

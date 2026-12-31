@@ -214,6 +214,10 @@ class Episode:
             self.gateway.single_tool = True
         if getattr(session, "images_on_request", False) is True:
             self.gateway.images_on_request = True
+            # Structured plans may return multiple synchronized camera pairs.
+            # Only images from this turn may cross the gateway.
+            if getattr(session, "structured", None) is not None:
+                self.gateway.max_new_images = PICTURES_PER_TURN
         text, self.used = session.card(s)
         if s.max_turns and s.budget_s:
             text += (f"\nYou have up to {s.max_turns} replies and {s.budget_s / 60:.0f} minutes for this episode; "

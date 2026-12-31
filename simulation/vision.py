@@ -19,6 +19,8 @@ from tools.vision.scene_geometry import CAM
 from tools.vision.shape_fit import measure_scene
 from tools.vision.vision_evidence import check_frames, coarse_detect, measure_feature, render
 
+from .port import PICK_ENGINES
+
 
 def _labels(frames, center_mm):
     """Mark a projected point only. A fitted centre is not a measured bounding box."""
@@ -75,7 +77,7 @@ class SimVision(MeasurementTools):
         self.port = port
         self.calibration = dict(engine=port.engine, task_id=store.task_id)
         self.grasp_number = 0
-        self.pick = port.engine == "jaka-pick"
+        self.pick = port.engine in PICK_ENGINES
         self.holding = bool(self.session.controller.holding)
         self._closing_jaw = None
         self.tip_offset_mm = np.zeros(3) if port.engine == "jaka" else None
@@ -107,6 +109,10 @@ class SimVision(MeasurementTools):
 
     def after_gripper(self, closing):
         """Record the closing pose even if the cap has not yet been selected."""
+        if self.holding and not self.session.controller.holding:
+            self._remember_release(self.port.tcp())
+        elif self.session.controller.holding:
+            self._released_visual = None
         self.reconcile()
         self.forget_tips()
         self.grasp_number += 1
@@ -239,7 +245,7 @@ class SimVision(MeasurementTools):
             if self.pick and (not before or source.meta["holding"] or source.meta["seq"] > before.meta["seq"]):
                 raise ValueError("select_peg_from_before_close")
         grasp_id = self.tcp_key()[0]
-        obs = self.capture()
+        obs = self._shared_or_capture()
         if not self.holding or self.tcp_key()[0] != grasp_id:
             raise ValueError("unbound_tip_observation")
         if self.pick:
@@ -421,7 +427,7 @@ class SimVision(MeasurementTools):
         start = time.monotonic()
         issues = []
         if skill == "locate" and not args:
-            obs = self.capture()
+            obs = self._shared_or_capture()
             self.detect(obs)
             return obs.detection
         if skill == "inspect" and "result_id" in args:
@@ -434,11 +440,17 @@ class SimVision(MeasurementTools):
             if data.get("status") == "unavailable":
                 issues.append(data.get("reason", "unavailable"))
         elif skill == "check_alignment":
+            self.reconcile()
+            visual = self._verify_evidence()
             data = self._alignment()
             issues.extend(data["issues"])
             data.update(active_tcp=self.active_tcp(), previous_alignment_id=self.previous_alignment_id,
                         holding=self.holding, history_ref=self.history_ref, contact=self.contact(),
-                        bottom_check=self.session.contact_log.bottom)
+                        visual_evidence=visual, visual_depth_mm=visual["visual_depth_mm"],
+                        visual_issue=next(iter(visual["issues"]), None), cap_center_mm=visual["cap_center_mm"],
+                        confidence=visual["confidence"])
+            if getattr(self.session, "verify_bottom_enabled", True):
+                data["bottom_check"] = self.session.contact_log.bottom
         else:
             raise ValueError("unknown_read")
         return self.store.put(skill, "partial" if issues else "ok", data, issues, inputs=args,

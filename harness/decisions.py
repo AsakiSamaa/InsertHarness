@@ -236,7 +236,7 @@ class DecisionSession(JakaSession):
         skills = decision_tools(self.task_skill, self.keep_held)
         if self.structured is not None:
             from harness.structured_plan import tools
-            return tools(skills)
+            return tools(skills, verify_bottom=getattr(self, "verify_bottom_enabled", True))
         if self.event_driven:
             from harness.event_plan import plan_tools
 
@@ -389,7 +389,8 @@ class Objective:
                 if "force_N" in args and force != part.limit_target_force(force):
                     raise ValueError(f"force_N exceeds workpiece max_target_force_N ({part.max_target_force_N:g} N)")
                 force = part.limit_target_force(force)
-                if target is None and agent and name == "act_on_contact":
+                if target is None and agent and (name == "act_on_contact" or
+                                                 getattr(h, "initial_feed_from_part", False) is True):
                     target = part.hole_depth_mm
             goal = dict(method="guarded_insert", f_down=float(force), search_pattern=args.get("search", pattern))
             if agent:
@@ -401,8 +402,8 @@ class Objective:
             # The station further limits travel by the measured support plane and jaw clearance.
             return dict(goal, travel_limit_mm=25.0)
         if name == "verify_bottom":
-            scene = getattr(s, "structured", None)
-            expected = args.get("expected_depth_mm", getattr(scene, "target_depth", None))
+            # A previous feed can be intentionally partial. Its target is not a bore depth.
+            expected = args.get("expected_depth_mm")
             return dict(method=name, **({} if expected is None else dict(expected_depth_mm=float(expected))))
         if name == "move_to_contact":
             axis = np.asarray(args.get("direction", [0, 0, -1]), dtype=float)

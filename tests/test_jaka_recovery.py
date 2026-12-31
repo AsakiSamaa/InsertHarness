@@ -1,4 +1,4 @@
-"""Layered exits, unloading, stop detection and the active bottom check on a numerical bore.
+"""Layered exits, unloading, stop detection and bottom probes on a numerical bore.
 
 The bore has compliance, friction, sensor lag, noise and recorded packet jitter. These
 numbers are assumptions, not measurements of the real part. No SDK or device access.
@@ -11,7 +11,7 @@ import pytest
 from virtual_bore import Bore, BoreHost
 
 from skills.contact_end import EndPolicy
-from src.control.bottom_check import bottom_check, bottom_verdict
+from src.control.bottom_check import bottom_check
 from src.control.primitives import Compliance, ContactAbort, MotionStop
 from src.control.unload import HOLD_N
 from src.planning.workpiece import Workpiece
@@ -26,11 +26,9 @@ def feed(target=None, *, seed=0, align=0.0, **bore):
     return port, host, result
 
 
-def check(host, **kwargs):
-    result = host.contact_action(lambda c: bottom_check(c, 2.0), approach="-z",
-                                 end_policy=EndPolicy.PRELOAD, bottom=True)
-    depth = result["seats"][0]["z_down_mm"] if result["seats"] else None
-    return result, bottom_verdict(result, depth_mm=depth, **kwargs)
+def check(host):
+    return host.contact_action(lambda c: bottom_check(c, 2.0), approach="-z",
+                               end_policy=EndPolicy.POSITION, bottom=True)
 
 
 @pytest.mark.parametrize("bore", [
@@ -104,49 +102,28 @@ def test_an_uncaught_local_limit_is_still_a_hard_stop():
     assert "force_limit" in port.fault
 
 
-@pytest.mark.parametrize("bore,expected,verdict", [
-    (dict(friction=0.8), 12.0, "seated_confirmed"),
-    (dict(k=10.0, side=0.6), 12.0, "seated_confirmed"),
-    (dict(floor=11.0), 12.0, "false_floor"),
-    (dict(step_mm=8.0), 12.0, "false_floor"),
-    (dict(wedge=7.0), None, "jam"),
-    (dict(), None, "floor_like"),
+@pytest.mark.parametrize("bore,depth", [
+    (dict(friction=0.8), 12.0), (dict(k=10.0, side=0.6), 12.0),
+    (dict(floor=11.0), 11.0), (dict(step_mm=8.0), 8.0), (dict(wedge=7.0), 7.0),
+    (dict(), 12.0), (dict(dt=.05, lag_s=0.), 12.0),
 ], ids=str)
-def test_bottom_check_on_known_supports(bore, expected, verdict):
+def test_bottom_probes_return_measurements_on_known_supports(bore, depth):
     port, host, first = feed(late=True, seed=5, **bore)
     assert first["force_trace_summary"]["reason"] == "bottom_candidate"  # The passive stop looks alike.
-    result, outcome = check(host, expected_mm=expected, datum="contact")
-    assert outcome["verdict"] == verdict, outcome
-    report = result["unload"]
-    assert port.fault is None and report["trigger"] == "diagnostic_preload"
-    assert report["measured_retreat_mm"] == pytest.approx(0., abs=1e-8)
-    if "step_mm" in bore:
-        # The step cleared during verification. There is no offset to withdraw.
-        assert report["status"] == "unchanged" and report["steps"] == 0
-    else:
-        assert report["status"] == "preload_removed" and report["target_restored"]
-        assert report["commanded_mm"] == pytest.approx(-report["target_gap_before_mm"][2])
-    assert report["preload_release_verified"] is None
-
-
-def test_verdict_needs_every_source():
-    row = dict(stage="seat", force_N=2.0, z_down_mm=12.0, normal_N=2.0, side_N=0.1, tip_bending_Nmm=1.0)
-    data = dict(seats=[row, dict(row, z_down_mm=12.02)], lift=dict(peak_tension_N=0.2), compliance_mm_N=0.05,
-                reason="completed")
-
-    def verdict(**kw):
-        return bottom_verdict(dict(data, **kw.pop("data", {})), **dict(dict(depth_mm=12.0, expected_mm=12.0,
-                                                                            datum="contact"), **kw))["verdict"]
-
-    assert verdict() == "seated_confirmed"
-    assert verdict(datum="visual") == verdict(expected_mm=None) == verdict(datum=None) == "floor_like"
-    assert verdict(depth_mm=0.2) == "not_inserted"
-    assert verdict(expected_mm=12.5) == "false_floor" and verdict(expected_mm=11.5) == "inconclusive"
-    assert verdict(max_compliance_mm_N=0.02) == "jam"
-    assert verdict(data=dict(reason="timeout")) == "inconclusive"
-    assert verdict(data=dict(reason="gripped")) == "bound_at_depth"
-    assert verdict(data=dict(reason="gripped"), datum="visual") == "jam"
-    assert verdict(data=dict(seats=[row, dict(row, z_down_mm=11.8)])) == "jam"
+    result = check(host)
+    assert result["reason"] == "completed" and not result["abort"] and port.fault is None
+    assert len(result["presses"]) == len(result["releases"]) == 2
+    assert all(row["threshold_reached"] for row in result["presses"])
+    assert result["presses"][0]["z_down_mm"] == pytest.approx(depth, abs=.1)
+    assert result["presses"][1]["recontacted"] == result["releases"][0]["below_threshold"]
+    assert [r["direction"] for r in result["shifts"]] == ["+jaw_y", "-jaw_y"]
+    for sign, r in zip((1., -1.), result["shifts"]):
+        assert r["direction_base"] == pytest.approx([0., sign, 0.])
+        assert r["resistance_N"] == pytest.approx(-sign * r["wrench_N_Nm"][1])
+        assert 0 < r["commanded_mm"] <= .1
+        assert r["return_motion"]["end_target_mm"] == pytest.approx(r["start_target_mm"])
+    assert not {"verdict", "success", "compliance_mm_N", "seats"} & result.keys()
+    assert result["unload"]["steps"] == 0 and result["unload"]["trigger"] == "none"
 
 
 def test_workpiece_narrows_limits_and_rejects_bad_files():

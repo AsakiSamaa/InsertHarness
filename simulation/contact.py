@@ -5,9 +5,16 @@ import numpy as np
 from skills.decision_contact import ContactLog
 from skills.tcp import Contact, REFERENCE_MAX_GAP_S
 from src.control.adaptive import check_free
-from src.control.primitives import MotionStop
+from src.control.primitives import ContactPrimitives, MotionStop
 from src.safety.table_guard import fallback_region, guard_wrench
 from tools.contact.wrench import tare_delta
+
+
+class _CircleContact(ContactPrimitives):
+    """The 37.5 mm bore allows a short bottom check and up to 6 mm of approach."""
+
+    max_depth_mm = 40.0
+    max_seek_mm = max_depth_mm + 6.0
 
 
 class ContactHost(Contact):
@@ -17,6 +24,9 @@ class ContactHost(Contact):
 
     def __init__(self, port):
         self.port = port
+        if port.device.engine == "jaka-finest" and port.device.kind == "circle":
+            self.primitive_type = _CircleContact
+            self.initial_feed_from_part = True
         self.log = ContactLog()
         self.tolerance = port.cfg["job"]["max_view_disagreement_mm"]
         self.geometry = {}
@@ -74,11 +84,17 @@ class ContactHost(Contact):
         return dict(reference=mean, std=sigma, samples=len(samples),
                     span_s=last["time_s"] - samples[0]["time_s"])
 
+    def seek_limit_mm(self, axis):
+        if (self.primitive_type is _CircleContact and self.mouth_mm is not None
+                and np.allclose(axis, [0., 0., -1.])):
+            return self.primitive_type.max_seek_mm
+        return super().seek_limit_mm(axis)
+
     def contact_limits(self, travel_limit_mm=None, radius_mm=1.0, *, seek=False):
         """Anchor the local region at a measured mouth or the current active TCP.
 
-        There is no station table in either scene. The caller's requested travel
-        and the shared primitive bounds apply. No simulator geometry is consulted.
+        No simulator ground truth is consulted. For the deep bore the region
+        spans the full permitted depth, even for a short probe near the floor.
         """
         p = self.port
         p.require_motion()
@@ -86,8 +102,9 @@ class ContactHost(Contact):
             raise ValueError("call tare at rest before contact with the current TCP")
         tip = p.tcp()[:3, 3] * 1000
         origin = tip if self.mouth_mm is None else self.mouth_mm
-        travel = 25.0 if travel_limit_mm is None else float(travel_limit_mm)
-        p.region = fallback_region(origin, radius_mm, travel, self.tolerance)
+        cap = self.primitive_type.max_depth_mm
+        travel = cap if self.primitive_type is _CircleContact or travel_limit_mm is None else float(travel_limit_mm)
+        p.region = fallback_region(origin, radius_mm, travel, self.tolerance, max_depth_mm=cap)
         if self.mouth_mm is not None and not seek and np.linalg.norm((tip - origin)[:2]) > p.region.radius:
             raise ValueError("align above the measured mouth first")
-        return min(25.0, float(p.region.mouth[2] - p.region.support_z - self.tolerance))
+        return min(cap, float(p.region.mouth[2] - p.region.support_z - self.tolerance))

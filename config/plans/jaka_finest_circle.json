@@ -1,0 +1,55 @@
+[
+  {
+    "evidence": "仅供默认布局、seed 1 的物理回归。标定双机首帧拟合销顶约 [-234.72,617.16,794.96] mm，桌高 720 mm。",
+    "intent": "复测销顶和孔口，在距尖端 60 mm 的标称夹持截面闭合。",
+    "steps": [
+      {"skill":"locate","id":"initial-p1","feature":"top_face_and_support"},
+      {"skill":"locate","id":"initial-h2","feature":"rim"},
+      {"skill":"select_hole","measurement_id":"latest"},
+      {"skill":"move_path","via_1":[-234.72,617.16,897],"via_2":[-234.72,617.16,806],"target":[-234.72,617.16,780]}
+    ]
+  },
+  {
+    "evidence": "夹心已到预定抓取高度。",
+    "intent": "闭合、抬升并用图像测量当前的销尖。",
+    "steps": [
+      {"skill":"gripper","opening":"close"},
+      {"skill":"move_path","via_1":[-234.72,617.16,796],"via_2":[-234.72,617.16,818],"target":[-234.72,617.16,850]},
+      {"skill":"measure_tip"}
+    ]
+  },
+  {
+    "evidence": "使用本次回放的尖端测量编号。",
+    "intent": "将销尖设为活动 TCP。",
+    "steps": [{"skill":"set_tcp","measurement_id":"latest"}]
+  },
+  {
+    "evidence": "默认布局下双机测得孔心约 [-113.90,635.59,761.99] mm。",
+    "intent": "把销尖移至孔口上方。",
+    "steps": [
+      {"skill":"move_path","via_1":[-234.72,617.16,795],"via_2":[-113.90,635.59,795],"target":[-113.90,635.59,765]}
+    ]
+  },
+  {
+    "evidence": "FINEST 圆孔公称深度 37.5 mm。",
+    "intent": "进给并记录接触响应。",
+    "steps": [{"skill":"act_on_contact","target_depth_mm":37.5},{"skill":"get_contact_response"}]
+  },
+  {
+    "evidence": "进给已返回。",
+    "intent": "记录插入证据。",
+    "steps": [{"skill":"check_alignment","mode":"verify"}]
+  },
+  {
+    "evidence": "此回归单独评估夹持时到位和松爪后留孔。",
+    "intent": "在当前位置打开夹爪。",
+    "steps": [{"skill":"gripper","opening":"open"}]
+  },
+  {
+    "evidence": "松爪后回到夹心坐标。",
+    "intent": "空爪抬升后采集双机图像。",
+    "steps": [
+      {"skill":"move_path","via_1":[-113.90,635.59,802],"via_2":[-113.90,635.59,820],"target":[-113.90,635.59,850]}
+    ]
+  }
+]

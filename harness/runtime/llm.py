@@ -81,6 +81,7 @@ def read_usage(usage: dict[str, Any] | None) -> dict[str, int]:
 class Gateway:
     #: how a streamed answer is put back together (AnthropicGateway reads other events)
     pieces: Callable[[], Any] = None  # set below, after _Pieces
+    stop_on_empty_balance = False
 
     def __init__(self, base_url: str, api_key: str, model: str, *, reasoning_effort: str | None = "high",
                  max_tokens: int | None = 8192, request_timeout_s: float = 900.0, retries: int = 10,
@@ -147,7 +148,7 @@ class Gateway:
                         sizes.append(len(url["url"] if isinstance(url, dict) else url))
             last = messages[-1]["content"]
             new = sum(p["type"] == "image_url" for p in last) if isinstance(last, list) else 0
-            if len(sizes) != new or new > 1:
+            if len(sizes) != new or new > getattr(self, "max_new_images", 1):
                 raise ValueError("unexpected historical or extra station image")
             vision = dict(new_images=new, history_images=len(sizes)-new, image_bytes=sum(sizes))
         failures = 0
@@ -188,6 +189,10 @@ class Gateway:
             event["error"] = (problem or "")[:500]
             self.log(event)
             self.lost_s += took
+            if self.stop_on_empty_balance and status in (403, 429) and any(
+                code in (problem or "") for code in ("credit_balance_exhausted", "insufficient_quota")
+            ):
+                raise GatewayError("API credit exhausted. No further requests sent.", "refused", status)
             if status == 429:
                 limited += 1
                 pause = _pause(RATE_PAUSE, limited)

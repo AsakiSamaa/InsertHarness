@@ -184,7 +184,7 @@ def _loose_peg(root, hand, world):
 
 
 def build_model(
-    clearance_mm: float = 0.1, *, use_meshes: bool = True, pick=False
+    clearance_mm: float = 0.1, *, use_meshes: bool = True, pick=False, cameras=None, finest_kind=None
 ) -> mujoco.MjModel:
     """Compose local assets without writing to the source projects or loading ROS."""
     if not 0.01 <= clearance_mm <= 3:
@@ -220,5 +220,14 @@ def build_model(
     assets = {p.name: p.read_bytes() for p in (ASSETS / "robotiq_2f85/assets").glob("*.stl")}
     if use_meshes:
         _arm_visuals(root, assets)
-    _fixture(root, clearance_mm)
+    if finest_kind is None:
+        _fixture(root, clearance_mm)
+    else:
+        if not pick:
+            raise ValueError("JAKA with a FINEST workpiece requires a free peg")
+        from .finest_parts import install
+
+        install(root, assets, finest_kind)
+    if cameras is not None:
+        cameras.install(root)
     return mujoco.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"), assets=assets)

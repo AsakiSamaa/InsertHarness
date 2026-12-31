@@ -180,15 +180,15 @@ def test_structured_deep_jam_via_agent_and_dispatch(station, known):  # noqa: F8
     ) as dispatch:
         arm.floor = 7.256
         first = send("act_on_contact", target_depth_mm=10.0) if known else send("act_on_contact")
-        assert first["stop_reason"] == ("jam" if known else "bottom_candidate")
+        assert first["stop_reason"] == ("advance_stall" if known else "quiet_stop")
         assert "options_by_hypothesis" not in first and "current_contact" in first
         assert send("probe_contact", axis="ry_mrad")["probe"]["paired"]
         assert send("apply_correction", direction="-ry")["executed"]
         arm.floor = 10.0
         last = send("act_on_contact", state="entered")
         assert last["controller"]["resumed"]
-        assert last["stop_reason"] == ("seated" if known else "bottom_candidate")
-        assert last["controller"]["success"] is known
+        assert last["stop_reason"] == ("target_window" if known else "quiet_stop")
+        assert "success" not in last["controller"] and last["stop_observation"]["window_samples"] > 1
         calls = [call.args[2] for call in dispatch.call_args_list if call.args[0] == "guarded_insert"]
         assert len(calls) == 2 and all("resume" not in args for args in calls)
         assert b.ep.stop.choose_action.call_count == 0

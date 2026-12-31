@@ -72,6 +72,9 @@ CONTACT_ACTIONS = [
 @pytest.mark.parametrize("constraint", [dict(max_target_force_N=.8), dict(contact_limits=dict(force_N=.8))])
 def test_incompatible_request_is_rejected_before_tare_or_motion(untared, action, constraint):
     b, arm, tare = untared
+    if action["skill"] == "verify_bottom" and "max_target_force_N" in constraint:
+        # The former 4 N press has gone. Use a cap below the 0.4 N probe minimum.
+        constraint = dict(max_target_force_N=.3)
     b.h.workpiece = part(**constraint)
     if action["skill"] not in ("move_to_contact", "act_on_contact") or "state" in action:
         # These operations require a previous tare and cannot auto-tare.
@@ -142,11 +145,13 @@ def test_measured_limit_stops_at_contact_with_lower_target(held):
     assert receipt["data"]["unload"]["status"] == "aborted" and not b.s.over
 
 
-def test_bottom_press_is_target_limited_and_respects_measured_protection(held):
+def test_bottom_probe_threshold_respects_target_and_measured_protection(held):
     b, _ = held
     b.h.workpiece = part(max_target_force_N=3.)
-    assert b.h.check_contact_force("verify_bottom", {}) == 3.
-    b.h.workpiece = part(max_target_force_N=3., contact_limits=dict(force_N=2.5))
+    assert b.h.check_contact_force("verify_bottom", {}) == 1.
+    b.h.workpiece = part(max_target_force_N=.8)
+    assert b.h.check_contact_force("verify_bottom", {}) == .8
+    b.h.workpiece = part(max_target_force_N=3., contact_limits=dict(force_N=.9))
     with pytest.raises(ValueError, match="contact_limits"):
         b.h.check_contact_force("verify_bottom", {})
 

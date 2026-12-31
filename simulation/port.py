@@ -1,11 +1,12 @@
 """MuJoCo device adapter. World axes, SI feedback, mm and degree commands.
 
-FINEST controls the pinch centre with a tilted part held in the hand. JAKA
-controls the tip of a fixed round peg and tilts the whole tool. Only FINEST
-uses the task selector "kind". Neither engine is asked to plan a trajectory.
+JAKA-FINEST uses the JAKA hand and the selected free FINEST workpiece.
+Planning and task decisions stay outside the device.
 """
 
 from __future__ import annotations
+
+from pathlib import Path
 
 import numpy as np
 from scipy.spatial.transform import Rotation
@@ -19,22 +20,42 @@ def _at_tcp(wrist, sensor_m, tcp_m):
     return out
 
 
+PICK_ENGINES = ("jaka-pick", "jaka-finest")
+DEFAULT_PROFILE = Path(__file__).resolve().parents[1] / "config/jaka.peg.local.json"
+
+
 class SimulationPort:
-    def __init__(self, engine, kind="usb_a", tilt=4.0, seed=1, yaw=0.0, azimuth=0.0):
+    def __init__(self, engine, kind=None, tilt=None, seed=1, yaw=0.0, azimuth=0.0,
+                 camera_profile=None, layout_xy_mm=None):
         self.engine = engine
+        self.kind = kind = kind or ("usb_a" if engine == "finest" else "circle")
+        if tilt is None:
+            tilt = 4.0 if engine == "finest" else 0.
+        if engine == "finest" and (camera_profile is not None or layout_xy_mm is not None):
+            raise ValueError("JAKA profile and layout require a JAKA engine")
         if engine == "finest":
             from .finest.scene import Scene
 
             sim = Scene(kind=kind, tilt=tilt, seed=seed, yaw=yaw, azimuth=azimuth)
             self.period_s = float(sim.env.control_dt)
             self.rest = sim.rest
-        elif engine in ("jaka", "jaka-pick"):
+        elif engine == "jaka" or engine in PICK_ENGINES:
+            from .jaka.calibrated_cameras import load_cameras
             from .jaka.env import CONTROL_HZ, DOWN, PegInHoleEnv
 
             a = np.deg2rad(azimuth)
-            pick = engine == "jaka-pick"
-            sim = PegInHoleEnv(seed=seed, use_meshes=False, width=1280, height=960,
-                               pick=pick, hand_frame=pick)
+            pick = engine in PICK_ENGINES
+            hybrid = engine == "jaka-finest"
+            if hybrid and kind != "circle":
+                raise ValueError("jaka-finest currently supports circle")
+            cameras = None
+            if hybrid or camera_profile is not None:
+                cameras = load_cameras(camera_profile or DEFAULT_PROFILE, 1280, 720)
+            if layout_xy_mm is None:
+                layout_xy_mm = (0., 150.) if cameras else (0., 0.)
+            sim = PegInHoleEnv(seed=seed, use_meshes=False, width=1280, height=720 if cameras else 960,
+                               pick=pick, hand_frame=pick, cameras=cameras, layout_xy_mm=layout_xy_mm,
+                               finest_kind=kind if hybrid else None)
             try:
                 sim.reset(seed=seed, tilt_deg=(-tilt * np.sin(a), tilt * np.cos(a)), yaw_deg=yaw)
             except Exception:
@@ -102,7 +123,7 @@ class SimulationPort:
 
     def jaw_gap_mm(self):
         """Position feedback for the two simulated slides, without part or contact IDs."""
-        if self.engine != "jaka-pick":
+        if self.engine not in PICK_ENGINES:
             raise ValueError("This fixture has a fixed grasp")
         return float(12 + 1000 * sum(self._sim.data.qpos[6:8]))
 

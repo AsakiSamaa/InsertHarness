@@ -13,7 +13,7 @@ from src.control.primitives import (
     CONTACT_LIMITS, MAX_AXIAL_N, MIN_AXIAL_N, SLOW_PERIOD_S, SLOW_PROBE_MM_S, Compliance, ContactPrimitives,
     MotionStop, contact_limits as resolve_contact_limits, insertion_start, search_limits, unit_axis,
 )
-from src.control.bottom_check import PRESS_N, SEAT_N, bottom_check, bottom_verdict
+from src.control.bottom_check import STOP_N as BOTTOM_STOP_N, bottom_check
 from src.control.unload import MODES, UnloadStop, unload_limits
 from skills.contact_end import EndPolicy, finish_contact
 from src.vision.inhand import rotation
@@ -26,6 +26,40 @@ from tools.contact.wrench import active_tcp_wrench, tared_wrench
 # Only for a stationary reference. The JAKA status stream averages 20 Hz,
 # with consecutive receive intervals such as 32 ms and 71 ms.
 REFERENCE_MAX_GAP_S = .080
+
+
+def _bottom_measurements(result, rim_z, datum, expected_depth_mm, threshold):
+    """Compact agent view. Preserve full packets and target poses in the local record."""
+    def segment(row):
+        fields = ("direction", "direction_base", "stop", "commanded_mm", "measured_mm",
+                  "normal_N", "side_N", "resistance_N", "threshold_N",
+                  "threshold_reached", "below_threshold", "recontacted", "peak_axial_N", "peak_lateral_N")
+        data = {k: row[k] for k in fields if k in row}
+        if row.get("return_motion"):
+            data["return_motion"] = segment(row["return_motion"])
+        return data
+
+    presses = result["presses"]
+
+    def depth(index):
+        if datum is not None and index < len(presses) and presses[index]["threshold_reached"]:
+            return float(rim_z + presses[index]["z_down_mm"])
+        return None
+
+    first, second = depth(0), depth(1)
+    # An already loaded second start is not an independent measurement.
+    repeated = second is not None and presses[1]["recontacted"]
+    return dict(
+        execution_status=result["reason"], elapsed_s=result["elapsed_s"],
+        datum=datum, rim_z_mm=float(rim_z) if datum else None, depth_source="active_tcp",
+        expected_depth_mm=expected_depth_mm, force_limit_N=threshold,
+        first_contact_depth_mm=first, second_contact_depth_mm=second if repeated else None,
+        depth_difference_mm=second - first if repeated and first is not None else None,
+        peak_force_N=result["peak_force_N"], peak_axial_N=result["peak_axial_N"],
+        peak_lateral_N=result["peak_lateral_N"], peak_moment_Nm=result["peak_moment_Nm"],
+        peak_tip_moment_Nm=result["peak_tip_moment_Nm"],
+        **{name: [segment(row) for row in result[name]] for name in ("presses", "releases", "shifts")},
+    )
 
 
 class ContactPeaks:
@@ -73,6 +107,10 @@ DATUM_REACH_MM, DATUM_BELOW_MM = 25., 3.
 class Contact:
     datum = None  # Rim plane touched with the current grasp.
     workpiece = None
+    primitive_type = ContactPrimitives
+
+    def seek_limit_mm(self, axis):
+        return 25.0
 
     def effective_contact_limits(self):
         part = self.workpiece
@@ -80,7 +118,7 @@ class Contact:
                                       workpiece=None if part is None else part.contact_limits)
 
     def check_contact_force(self, method, params):
-        """Reject incompatible targets before tare or motion. Return the bottom press if applicable."""
+        """Reject incompatible targets before tare or motion. Bottom probes use a stop threshold only."""
         m, part = self.port.m, self.workpiece
         top = min(MAX_AXIAL_N, m.get("max_down_N", MAX_AXIAL_N))
         if part is not None:
@@ -99,13 +137,9 @@ class Contact:
             force = params.get("f_down", 2.)
             check(force, "feed")
         elif method == "verify_bottom":
-            seat = params.get("seat_N", SEAT_N)
-            press = min(params.get("press_N", PRESS_N), top)
-            if not MIN_AXIAL_N <= seat < press:
-                raise ValueError("no room for a bottom check within the target force limits")
-            check(min(1., seat), "seek")
-            check(press, "feed")
-            return press
+            threshold = min(BOTTOM_STOP_N, top)
+            check(threshold, "bottom probe")
+            return threshold
         elif method in ("move_until_contact", "probe_contact", "apply_correction"):
             check(params.get("force_limit", 2.) if method == "move_until_contact" else 1., "seek")
 
@@ -272,8 +306,8 @@ class Contact:
         if bottom:
             # Keep the previous diagnostic envelope on higher-load stations.
             measured_limits = resolve_contact_limits(measured_limits, workpiece=CONTACT_LIMITS)
-        primitive = ContactPrimitives(read, advance, period_s=p.dt, entry_drop_mm=p.m["entry_drop_mm"],
-                                      station_rates=self._insertion_station, limits=measured_limits)
+        primitive = self.primitive_type(read, advance, period_s=p.dt, entry_drop_mm=p.m["entry_drop_mm"],
+                                        station_rates=self._insertion_station, limits=measured_limits)
         primitive.mouth_mm = np.array(p.region.mouth, dtype=float)
         height = self.datum_height_mm()
         if height is not None:
@@ -335,7 +369,7 @@ class Contact:
             max_dist = min(max_dist, limit + gap)
         # Only the downward component consumes vertical clearance. guard_pose still checks each pose.
         if ((not seek and not np.allclose(a, [0, 0, -1])) or not .05 <= speed <= 2
-                or not .4 <= force_limit <= 5 or not 0 < max_dist <= 25.
+                or not .4 <= force_limit <= 5 or not 0 < max_dist <= self.seek_limit_mm(a)
                 or (a[2] < 0 and -a[2] * max_dist > limit + gap)):
             raise ValueError("invalid approach direction, speed, force or available travel")
         return max_dist
@@ -404,34 +438,31 @@ class Contact:
             result.update(direction=unit_axis(axis), speed_mm_s=speed)
         return result
 
-    def _verify_bottom(self, seat_N=SEAT_N, press_N=PRESS_N, expected_depth_mm=None):
-        """Press, load, lift, shift and tilt. Reports a verdict but never releases the part."""
+    def _verify_bottom(self, expected_depth_mm=None):
+        """Probe the held part. Expected depth is metadata only."""
         p, part = self.port, self.workpiece
+        if expected_depth_mm is None and part is not None:
+            expected_depth_mm = part.hole_depth_mm
+        if expected_depth_mm is not None and not (0 < expected_depth_mm < np.inf):
+            raise ValueError("expected_depth_mm must be positive and finite")
         with self._contact_setup():
             if p.offset is None or not self.holding:
                 raise ValueError("bottom check needs a held part and an active tip")
-            limit = self.contact_limits()
-            z, limit = self._depth_bounds(limit)
+            z, limit = self._depth_bounds(self.contact_limits())
             gap = p.tcp()[2, 3] * 1000 - z
             reach = min(2., limit + gap)
-            press_N = self.check_contact_force("verify_bottom", dict(seat_N=seat_N, press_N=press_N))
+            threshold = self.check_contact_force("verify_bottom", {})
             if reach < .1:
                 raise ValueError("no room for a bottom check within the measured depth or force limits")
+            datum = "contact" if self.datum_height_mm() is not None else "visual" if self.geometry.get("hole") else None
 
         def inside(tip):
             return p.region.contains(tip, contact=True)
 
-        result = self.contact_action(lambda c: bottom_check(c, reach, seat_N=seat_N, press_N=press_N, inside=inside),
-                                     approach="-z", end_policy=EndPolicy.PRELOAD, bottom=True)
-        rim = self.datum_height_mm()
-        datum = "contact" if rim is not None else "visual" if self.geometry.get("hole") else None
-        depth = None
-        if result["seats"]:
-            depth = float((p.region.mouth[2] if rim is None else rim) + result["seats"][0]["z_down_mm"])
-        if expected_depth_mm is None and part is not None:
-            expected_depth_mm = part.hole_depth_mm
-        result["bottom"] = bottom_verdict(result, depth_mm=depth, expected_mm=expected_depth_mm, datum=datum,
-                                          max_compliance_mm_N=None if part is None else part.support_compliance_mm_N)
+        # Axial relief belongs to each probe. Do not append a third relief stroke.
+        result = self.contact_action(lambda c: bottom_check(c, reach, force_limit_N=threshold, inside=inside),
+                                     approach="-z", end_policy=EndPolicy.POSITION, bottom=True)
+        result["bottom"] = _bottom_measurements(result, z, datum, expected_depth_mm, threshold)
         return result
 
     def insertion_plan(self, f_down=2., *, search_pattern="spiral", z_target=None,
@@ -449,7 +480,7 @@ class Contact:
         if align_deg and self.port.offset is None:
             raise ValueError("align_deg needs an active tip")
         if travel_limit_mm is not None:
-            if not 0 < travel_limit_mm <= 25:
+            if not 0 < travel_limit_mm <= self.primitive_type.max_depth_mm:
                 raise ValueError("invalid travel limit")
             limit = min(limit, travel_limit_mm)
         if z_target is None:

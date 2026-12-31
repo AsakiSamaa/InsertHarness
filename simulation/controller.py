@@ -13,6 +13,8 @@ from src.planning.tcp_path import active_pose, interpolation
 from src.control.primitives import MotionStop
 from src.safety.table_guard import guard_wrench
 
+from .port import PICK_ENGINES
+
 CONFIG = Path(__file__).resolve().parents[1] / "config"
 
 
@@ -27,7 +29,7 @@ class Controller:
         self.m["flange_T_hand"] = profile["flange_T_hand"]
         self.m["status_10004"] = False
         self.offset = np.zeros(3) if port.engine == "jaka" else None
-        self.holding = port.engine != "jaka-pick"
+        self.holding = port.engine not in PICK_ENGINES
         self.reference = self.tare_info = self.region = self.fault = None
         self.stopped = False
         self.contact = False
@@ -121,7 +123,7 @@ class Controller:
 
     def grip(self, opening):
         self.require_motion()
-        if self.device.engine != "jaka-pick":
+        if self.device.engine not in PICK_ENGINES:
             raise ValueError("The simulation fixture fixes the grasp")
         self._guard(self.device.read())
         gap = {"close": 6.0, "open": 28.0}[opening]

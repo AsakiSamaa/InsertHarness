@@ -50,7 +50,7 @@
                 },
                 {
                   "type": "object",
-                  "description": "No arguments: fresh candidates. A target or id: fit selected face on latest or specified frame.",
+                  "description": "With no arguments, capture candidates or reuse this plan's current post-action pair. A target or id fits the selected face on the latest or specified frame.",
                   "properties": {
                     "skill": {
                       "type": "string",
@@ -287,7 +287,7 @@
                 },
                 {
                   "type": "object",
-                  "description": "force_N limits forward feed against axial resistance. Without state: initial feed with local free-space tare. rim_blocked: spiral by default. entered: resume. unresolved_jam: recovery only, no feed parameters.",
+                  "description": "force_N limits forward feed against axial resistance. Without state: initial feed with local free-space tare. Initial tip height above the reference plane must be at most 6 mm. target_depth_mm is independent of nominal hole depth and subject to physical travel limits. Without an explicit target, the first feed uses bounded travel on hardware, or the declared depth for JAKA-FINEST circle when available. stop_observation reports measured window data. rim_blocked: spiral by default. entered: resume. unresolved_jam: recovery only, no feed parameters.",
                   "properties": {
                     "skill": {
                       "type": "string",
@@ -355,7 +355,7 @@
                 },
                 {
                   "type": "object",
-                  "description": "Active bottom check at the current depth: press, load, lift, re-seat after small shifts and tilts, unload. Returns seated_confirmed, bound_at_depth, floor_like, false_floor, jam, not_inserted or inconclusive. Keeps the grip.",
+                  "description": "Optional measurement. Record two bounded downward touches with axial relief, then probe both ways along the horizontal projection of the jaw opening axis. An initial load at the threshold counts as the first touch. Keeps the grip. Returns measurements and execution status. Optional expected_depth_mm is a reference only.",
                   "properties": {
                     "skill": {
                       "type": "string",
@@ -507,7 +507,7 @@
                 },
                 {
                   "type": "object",
-                  "description": "Request RGB, optionally cropped.",
+                  "description": "Request current RGB, optionally cropped. Supply obs_id to inspect an archived frame.",
                   "properties": {
                     "skill": {
                       "type": "string",
@@ -738,7 +738,7 @@
                 },
                 {
                   "type": "object",
-                  "description": "No arguments: fresh candidates. A target or id: fit selected face on latest or specified frame.",
+                  "description": "With no arguments, capture candidates or reuse this plan's current post-action pair. A target or id fits the selected face on the latest or specified frame.",
                   "properties": {
                     "skill": {
                       "type": "string",
@@ -980,7 +980,7 @@
               },
               {
                 "type": "object",
-                "description": "force_N limits forward feed against axial resistance. Without state: initial feed with local free-space tare. rim_blocked: spiral by default. entered: resume. unresolved_jam: recovery only, no feed parameters.",
+                "description": "force_N limits forward feed against axial resistance. Without state: initial feed with local free-space tare. Initial tip height above the reference plane must be at most 6 mm. target_depth_mm is independent of nominal hole depth and subject to physical travel limits. Without an explicit target, the first feed uses bounded travel on hardware, or the declared depth for JAKA-FINEST circle when available. stop_observation reports measured window data. rim_blocked: spiral by default. entered: resume. unresolved_jam: recovery only, no feed parameters.",
                 "properties": {
                   "skill": {
                     "type": "string",
@@ -1048,7 +1048,7 @@
               },
               {
                 "type": "object",
-                "description": "Active bottom check at the current depth: press, load, lift, re-seat after small shifts and tilts, unload. Returns seated_confirmed, bound_at_depth, floor_like, false_floor, jam, not_inserted or inconclusive. Keeps the grip.",
+                "description": "Optional measurement. Record two bounded downward touches with axial relief, then probe both ways along the horizontal projection of the jaw opening axis. An initial load at the threshold counts as the first touch. Keeps the grip. Returns measurements and execution status. Optional expected_depth_mm is a reference only.",
                 "properties": {
                   "skill": {
                     "type": "string",
@@ -1200,7 +1200,7 @@
               },
               {
                 "type": "object",
-                "description": "Request RGB, optionally cropped.",
+                "description": "Request current RGB, optionally cropped. Supply obs_id to inspect an archived frame.",
                 "properties": {
                   "skill": {
                     "type": "string",

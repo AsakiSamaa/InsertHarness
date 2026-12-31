@@ -1,0 +1,6 @@
+{
+  "name": "PEG01",
+  "section": {"shape": "circle", "diameter_mm": 11.5},
+  "diametral_clearance_mm": 0.2,
+  "hole_depth_mm": 22.0
+}

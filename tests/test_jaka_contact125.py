@@ -97,7 +97,7 @@ def test_fast_deep_jam_probe_correct_and_resume(fast, known):
         return reply["contact_evidence"]
 
     first = act("act_on_contact", **args)
-    assert first["stop_reason"] == ("jam" if known else "bottom_candidate")
+    assert first["stop_reason"] == ("advance_stall" if known else "quiet_stop")
     assert "options_by_hypothesis" not in first and "current_contact" in first
     assert act("probe_contact", axis="ry_mrad")["probe"]["paired"]
     report = b.s.contact_log.query("get_contact_response")["rotation_response"]
@@ -109,8 +109,8 @@ def test_fast_deep_jam_probe_correct_and_resume(fast, known):
     arm.floor = 10.
     last = act("act_on_contact", state="entered")
     assert last["controller"]["resumed"]
-    assert last["stop_reason"] == ("seated" if known else "bottom_candidate")
-    assert last["controller"]["success"] is known
+    assert last["stop_reason"] == ("target_window" if known else "quiet_stop")
+    assert "success" not in last["controller"] and last["stop_observation"]["window_samples"] > 1
 
 
 def test_fast_translation_retains_signed_probe_and_correction(fast):

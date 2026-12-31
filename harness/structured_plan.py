@@ -50,7 +50,7 @@ WAYPOINT = dict(anyOf=[
 ])
 
 
-def tools(skills):
+def tools(skills, *, verify_bottom=True):
     """One ordered program of existing skills, plus the original reads/action form."""
     by_name = {item["function"]["name"]: item for item in skills}
     reads, actions = [], []
@@ -75,6 +75,10 @@ def tools(skills):
         "datum=true records the rim Z candidate at touch without changing the active datum.",
         ("direction", "datum"), max_dist_mm=NUM, direction=VEC, datum=dict(type="boolean"))
     add("act_on_contact", "force_N limits forward feed against axial resistance. Without state: initial feed with local free-space tare. "
+        "Initial tip height above the reference plane must be at most 6 mm. target_depth_mm is independent "
+        "of nominal hole depth and subject to physical travel limits. Without an explicit target, the first feed "
+        "uses bounded travel on hardware, or the declared depth for JAKA-FINEST circle when available. "
+        "stop_observation reports measured window data. "
         "rim_blocked: spiral by default. entered: resume. unresolved_jam: recovery only, no feed parameters.",
         ("state", "target_depth_mm", "force_N", "search", "search_radius_mm", "align_deg"),
         state=choice("rim_blocked", "entered", "unresolved_jam"), target_depth_mm=NUM, force_N=NUM,
@@ -83,18 +87,23 @@ def tools(skills):
         "No arguments required. Returns force_reduction_N (before minus after, possibly negative), "
         "force_after_N and status (completed, unchanged, partial, aborted, stopped).",
         ("mode",), mode=choice("axial", "lateral", "combined"))
-    add("verify_bottom", "Active bottom check at the current depth: press, load, lift, re-seat after small shifts and "
-        "tilts, unload. Returns seated_confirmed, bound_at_depth, floor_like, false_floor, jam, not_inserted or inconclusive. Keeps the grip.",
-        ("expected_depth_mm",), expected_depth_mm=NUM)
+    if verify_bottom:
+        add("verify_bottom", "Optional measurement. Record two bounded downward touches with axial relief, "
+            "then probe both ways along the horizontal projection of the jaw opening axis. An initial "
+            "load at the threshold counts as the first touch. Keeps the grip. Returns measurements and "
+            "execution status. Optional expected_depth_mm is a reference only.",
+            ("expected_depth_mm",), expected_depth_mm=NUM)
     add("move_path", "P0 is live TCP. Give absolute base xyz in mm or xyz_mm with absolute RUA roll, pitch, yaw in rpy_deg.",
         via_1=WAYPOINT, via_2=WAYPOINT, target=WAYPOINT)
-    add("locate", "No arguments: fresh candidates. A target or id: fit selected face on latest or specified frame.",
+    add("locate", "With no arguments, capture candidates or reuse this plan's current post-action pair. "
+        "A target or id fits the selected face on the latest or specified frame.",
         ("obs_id", "target", "id", "feature"), obs_id=TEXT, target=choice("peg", "hole"), id=TEXT,
         feature=choice(*FEATURES["peg"], "rim", "depth"))
     add("locate", "Read one registered depth pixel.", ("obs_id",), camera=CAMERA, obs_id=TEXT,
         pixel_xy=dict(type="array", items=dict(type="integer", minimum=0), minItems=2, maxItems=2))
     names = dict(type="array", items=TEXT, minItems=1, uniqueItems=True)
-    add("inspect", "Request RGB, optionally cropped.", ("ids", "obs_id"), camera=CAMERA, obs_id=TEXT, ids=names)
+    add("inspect", "Request current RGB, optionally cropped. Supply obs_id to inspect an archived frame.",
+        ("ids", "obs_id"), camera=CAMERA, obs_id=TEXT, ids=names)
     add("inspect", "Read archived public fields without new RGB.", result_id=TEXT, fields=names)
     add("measure_tip", "Measure the held tip. Returns a stored TCP candidate without activating it.",
         ("peg_id",), peg_id=TEXT)
@@ -266,8 +275,7 @@ def brief(row, *, intermediate=False):
         entry["data"] = dict(compact_contact_receipt(row)["data"])
         motion = row["data"].get("motion") or {}
         if motion:
-            trace = motion.get("axial_trace") or {}
-            entry["data"]["stop_reason"] = motion.get("stop_reason") or trace.get("reason")
+            entry["data"]["stop_reason"] = motion.get("stop_reason")
     return entry
 
 
@@ -328,26 +336,67 @@ class StructuredPlan(PlanRunner):
         data["attempted_steps"] = [agent_receipt(step) for step in data["attempted_steps"]]
         return payload(data)
 
-    def _observe_after_motion(self, receipt, *, shared=None):
+    def _observe_after_motion(self, receipt, *, shared=None, failure=None):
         # The durable motion receipt precedes all camera work, even a guard fault.
         observation = dict(after_result_id=receipt["result_id"], available=False)
-        try:
-            obs = shared if shared is not None else self.v.capture()
+        obs = shared
+        if failure is not None:
+            observation.update(failure)
+        elif obs is None:
+            try:
+                obs = self.v.capture()
+            except PROTECTION_ERRORS:
+                raise
+            except ObservationUnavailable as exc:
+                self.camera.observe(self.store.serial, exc.result)
+                observation.update(exc.result.as_dict())
+            except TOOL_ERRORS as exc:
+                observation["warning"] = str(exc)[:180]
+        if obs is not None:
             observation.update(available=True, obs_id=obs.id)
+            if "time_s" in obs.meta:
+                observation["time_s"] = obs.meta["time_s"]
+            exposure = observation["exposure_s"] = {}
             for role, camera in (("external", "over_shoulder"), ("wrist", "wrist")):
-                self.images.append((obs.frames[role]["rgb"], dict(camera=camera, obs_id=obs.id, automatic=True)))
-            if shared is None:
-                self.v.detect(obs)
-        except PROTECTION_ERRORS:
-            raise
-        except ObservationUnavailable as exc:
-            self.camera.observe(self.store.serial, exc.result)
-            observation.update(exc.result.as_dict())
-        except TOOL_ERRORS as exc:
-            observation["warning"] = str(exc)[:180]
+                frame = obs.frames[role]
+                exposure[camera] = frame["time_s"]
+                self.images.append((frame["rgb"], dict(camera=camera, obs_id=obs.id, automatic=True)))
+            # Detection may archive its own locate receipt. Leave the last explicit
+            # action or query selected, including when processing the pair fails.
+            last = self.store.last
+            try:
+                if not obs.detection:
+                    try:
+                        self.v.detect(obs)
+                    except PROTECTION_ERRORS:
+                        raise
+                    except TOOL_ERRORS as exc:
+                        observation["warning"] = str(exc)[:180]
+                try:
+                    observation["visual"] = dict(self.v.visual_evidence(obs), obs_id=obs.id)
+                except PROTECTION_ERRORS:
+                    raise
+                except TOOL_ERRORS as exc:
+                    observation["visual"] = dict(obs_id=obs.id, issues=[str(exc)[:180]])
+            finally:
+                self.store.last = last
+        self.photo_serial = self.store.serial if obs is not None else None
         self.observations.append(observation)
         self.rec.event(dict(kind="automatic_observation", **observation))
         return "observation_ready" if observation["available"] else "observation_unavailable"
+
+    def _query(self, skill, args):
+        # A frame can be reused only in this plan, before the next action.
+        obs = self.store.latest
+        if skill == "inspect" and "camera" in args and "obs_id" not in args:
+            # An earlier action or a failed exposure can leave an older pair in the archive.
+            if obs is None or not self.v._current(obs) or obs.meta["holding"] != self.v.holding:
+                raise ValueError("current_observation_unavailable")
+        self.v.shared_observation = obs if self.photo_serial == self.store.serial else None
+        try:
+            return self.v.query(skill, args)
+        finally:
+            self.v.shared_observation = None
 
     def _execute(self, skill, args):
         v = self.v
@@ -415,6 +464,9 @@ class StructuredPlan(PlanRunner):
             if skill in CONTACT:
                 if completed and "bottom" in completed:
                     data["bottom"] = completed["bottom"]
+                    if not completed.get("abort") and completed["reason"] != "completed":
+                        status = "partial"
+                        issues.append(completed["reason"])
                 if completed and "unload" in completed:
                     data["unload"] = completed["unload"]
                 if skill in ("act_on_contact", "attempt_insertion"):
@@ -478,6 +530,7 @@ class StructuredPlan(PlanRunner):
         self.steps = []
         self.images = []
         self.observations = []
+        self.photo_serial = None
         self.last_receipt = None
         self.annotation = None
         self.life = execution(self.s)
@@ -589,7 +642,7 @@ class StructuredPlan(PlanRunner):
                         self.index -= 1
                         return self._finish(pause or "tcp_changed")
                 if skill in READS or skill in SELECTIONS:
-                    receipt = self.v.query(skill, args)
+                    receipt = self._query(skill, args)
                     event = None
                     if skill == "inspect" and self.v.attachment is not None:
                         self.images.append(self.v.attachment)
@@ -601,6 +654,7 @@ class StructuredPlan(PlanRunner):
                             event = "insertion_observed"
                             self.v.verification = dict(result_id=receipt["result_id"], **receipt["data"])
                 else:
+                    self.photo_serial = None
                     self.life.action_status = "running"
                     if skill == "move_to_contact" and args.get("datum"):
                         self.v.latest_datum_id = None
@@ -626,7 +680,8 @@ class StructuredPlan(PlanRunner):
                     skill, status, failed, [str(exc)[:240]], inputs=args, seconds=time.monotonic() - started
                 )
                 event = "recheck_actual_state" if ran else "tcp_changed" if self.v.tcp_key() != expected_tcp else None
-            self.last_receipt = receipt
+            # An explicit query can reuse a detection archived by an automatic observation.
+            self.last_receipt = self.store.last = receipt
             if skill not in READS and skill not in SELECTIONS:
                 self.life.resolved(receipt)
             self.attempts.append(brief(receipt, intermediate=i < len(self.steps)))
@@ -638,22 +693,31 @@ class StructuredPlan(PlanRunner):
                 if self.store.serial > before_capture:
                     self._observe_after_motion(pending_photo, shared=self.store.latest)
                 elif receipt["data"].get("available") is False or self.v.capture_error:
-                    self.observations.append(dict(after_result_id=pending_photo["result_id"], available=False,
-                                                  warning=self.v.capture_error, **{
-                                                      k: v for k, v in receipt["data"].items()
-                                                      if k in ("reason", "waited_s", "missing_roles", "frame_age_s")}))
+                    failure = dict(warning=self.v.capture_error)
+                    failure.update({k: v for k, v in receipt["data"].items()
+                                    if k in ("reason", "waited_s", "missing_roles", "frame_age_s", "detail")})
+                    self._observe_after_motion(pending_photo, failure=failure)
                 else:
                     self._observe_after_motion(pending_photo)
                 pending_photo = None
-            if (skill in ENDPOINTS and receipt["status"] == "ok" and not self.s.over
-                    and self.ep.s.auto_capture):
-                # Coalesce adjacent paths and share a following explicit exposure.
+            data = receipt["data"]
+            endpoint = skill in ENDPOINTS and receipt["status"] == "ok"
+            executed = data.get("executed", (data.get("motion") or {}).get("executed"))
+            acted = (skill in CONTACT | {"gripper", "unload_contact"} and data.get("started")
+                     and receipt["status"] in ("ok", "partial")
+                     and (executed is not False or data.get("abort")))
+            if (endpoint or acted) and not self.s.over and self.ep.s.auto_capture:
+                # Keep each grasp/contact boundary. Only adjacent free paths coalesce.
                 nxt = self.steps[i] if i < len(self.steps) else {}
-                if (nxt == {"skill": "locate"} or nxt.get("skill") == "measure_tip"
-                        or (nxt.get("skill") == "check_alignment" and nxt.get("mode") == "refresh")):
+                can_continue = (receipt["status"] == "ok" and not
+                                (skill == "gripper" and args["opening"] == "close" and not data["holding"]))
+                if can_continue and (nxt == {"skill": "locate"} or nxt.get("skill") == "measure_tip"
+                                     or (nxt.get("skill") == "check_alignment" and nxt.get("mode") == "refresh")):
                     pending_photo = receipt
-                elif nxt.get("skill") not in ENDPOINTS:
-                    event = self._observe_after_motion(receipt)
+                elif not endpoint or nxt.get("skill") not in ENDPOINTS:
+                    photo_event = self._observe_after_motion(receipt)
+                    if endpoint:
+                        event = photo_event
                 self.camera.poll(self.s)
                 paused |= self.camera.paused
             if self.s.over:
@@ -677,7 +741,10 @@ class StructuredPlan(PlanRunner):
                 expected_tcp = self.v.tcp_key()
             elif skill in CONTACT:
                 motion = data.get("motion") or {}
-                reason = motion.get("stop_reason") or (motion.get("axial_trace") or {}).get("reason")
+                # Queue control uses the execution result, never a projected measurement.
+                result = self.ep.objective.completed if self.ep.objective else None
+                trace = (result or {}).get("force_trace_summary") or {}
+                reason = trace.get("reason") or (result or {}).get("reason")
                 if (data.get("result") in ("no_contact", "aborted") or motion.get("contacted") is False
                         or motion.get("executed") is False or (reason and reason not in ("returned", "seated", "completed"))):
                     pause = "contact_feedback"

@@ -173,7 +173,8 @@ def test_agent_closes_then_lifts_then_requests_tip(station, mode):
         closed = _simulate_closure(b)
         assert closed["last_result"]["data"]["holding"] and b.h.closing is not None, closed
         assert closed["state"]["gripper"]["holding"]
-        assert b.p.follow.call_count == 0 and b.s.cameras.capture.call_count == 1
+        assert b.p.follow.call_count == 0 and b.s.cameras.capture.call_count == 2
+        assert [img["camera"] for img in closed["images"]] == ["over_shoulder", "wrist"]
         _simulate(b)
         path = _path(b)
         start = b.p.tcp()[:3, 3] * 1000
@@ -181,7 +182,8 @@ def test_agent_closes_then_lifts_then_requests_tip(station, mode):
             path[name] = (start + [0, 0, n]).tolist()
         lift = b.send(path)
         assert lift["last_result"]["data"]["execution"]["trajectory_completed"] and b.h.holding
-        assert b.s.cameras.capture.call_count == 2
+        assert b.s.cameras.capture.call_count == 3
+        assert closed["observations"][0]["obs_id"] != lift["observations"][0]["obs_id"]
         fit = TipFit(start - [0, 0, 40], np.array([0., 0., -1.]), .8, 12., 30, "lower_edge")
         with patch("skills.pickup.fit_shaft", side_effect=[fit, ValueError("occluded")]):
             measurement = b.send(dict(skill="measure_tip", peg_id=selected))
@@ -200,7 +202,7 @@ def test_agent_closes_then_lifts_then_requests_tip(station, mode):
             assert b.h.geometry["peg"]["peg_length_mm"] == pytest.approx(50.0, abs=0.2)
         else:
             assert b.h.geometry["peg"]["length_source"] == "grasp_top_to_held_tip"
-        assert b.s.cameras.capture.call_count == 3
+        assert b.s.cameras.capture.call_count == 4
         assert result["actual_tcp"]["origin"] == result["wrench"]["origin"] == "peg_tip"
         assert result["last_result"]["data"]["active_tcp"] == result["state"]["active_tcp"]
         np.testing.assert_allclose(result["actual_tcp"]["xyz_mm"], fit.tip_mm)

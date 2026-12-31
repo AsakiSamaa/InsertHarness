@@ -126,7 +126,12 @@ class StructuredScene(MeasurementTools):
 
     def after_gripper(self, closing):
         """Record only the measured jaw pose and the selected observation."""
-        self.holding = bool(self.h.sync()["holding"])
+        row = self.h.sync()
+        if self.holding and not row["holding"]:
+            self._remember_release(jaw_pose(row))
+        elif row["holding"]:
+            self._released_visual = None
+        self.holding = bool(row["holding"])
         if closing is not None and closing["holding"] and self.holding:
             return
         self.forget_tips()
@@ -437,7 +442,7 @@ class StructuredScene(MeasurementTools):
         local = None
         issues = []
         if skill == "locate" and not args:
-            obs = self.capture()
+            obs = self._shared_or_capture()
             self.detect(obs)
             return obs.detection
         if skill == "inspect" and "result_id" in args:
@@ -509,13 +514,16 @@ class StructuredScene(MeasurementTools):
                     data = dict(**args, frame="base", source="raw", valid=p is not None, xyz_mm=p)
         elif skill == "check_alignment":
             self.verification = None
-            local = self.s.dispatch("verify", (), dict(evidence_only=True))
+            self.reconcile()
+            visual = self._verify_evidence()
             row = self.reconcile()
-            # A lost grip during capture overrides an earlier hold sample.
-            if not row["holding"] or row["hand"].get("dm_grasp") == 3:
-                local = dict(local, holding=False, hand=row["hand"])
+            local = dict(hand=row["hand"], holding=row["holding"],
+                         insertion=self.h.insertion if self.h.insert_geometry is not None else None,
+                         cap=dict(center_mm=visual["cap_center_mm"], confidence=visual["confidence"]),
+                         visual_depth_mm=visual["visual_depth_mm"],
+                         visual_issue=next(iter(visual["issues"]), None))
             data = verification(local)
-            data["bottom_check"] = self.s.contact_log.bottom
+            data.update(visual_evidence=visual, bottom_check=self.s.contact_log.bottom)
             issues = data["issues"]
         elif skill == "get_contact_response":
             data = dict(history_ref=self.history_ref, response=self.s.contact_log.query(skill))

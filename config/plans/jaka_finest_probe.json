@@ -1,0 +1,75 @@
+[
+  {
+    "evidence": "固定离线回归，JAKA-FINEST 圆销默认布局，seed 1。",
+    "intent": "拟合销顶、支撑面和孔口。",
+    "steps": [
+      {"skill":"locate","id":"initial-p1","feature":"top_face_and_support"},
+      {"skill":"locate","id":"initial-h2","feature":"rim"}
+    ]
+  },
+  {
+    "evidence": "抓取位姿来自同一场景的首帧测量。",
+    "intent": "选孔、下降并闭爪。",
+    "steps": [
+      {"skill":"select_hole","measurement_id":"latest"},
+      {"skill":"move_path","via_1":[-234.717,617.159,897],"via_2":[-234.717,617.159,825],"target":[-234.717,617.159,780]},
+      {"skill":"gripper","opening":"close"}
+    ]
+  },
+  {
+    "evidence": "夹爪已收到闭合指令。",
+    "intent": "提升并测量夹持尖端。",
+    "steps": [
+      {"skill":"move_path","via_1":[-234.717,617.159,810],"via_2":[-234.717,617.159,850],"target":[-234.717,617.159,870]},
+      {"skill":"measure_tip"}
+    ]
+  },
+  {
+    "evidence": "采用本次测量返回的尖端候选。",
+    "intent": "激活尖端 TCP。",
+    "steps": [
+      {"skill":"set_tcp","measurement_id":"latest"}
+    ]
+  },
+  {
+    "evidence": "触测点位于孔心旁约 15 mm。",
+    "intent": "触测孔口高度。",
+    "steps": [
+      {"skill":"move_path","via_1":[-200,617.159,810],"via_2":[-98.903,635.592,810],"target":[-98.903,635.592,770]},
+      {"skill":"move_to_contact","max_dist_mm":12,"datum":true}
+    ]
+  },
+  {
+    "evidence": "本次回放选用触测基准，公称孔深 37.5 mm。",
+    "intent": "对准孔心并进给。",
+    "steps": [
+      {"skill":"select_datum","measurement_id":"latest"},
+      {"skill":"move_path","via_1":[-98.903,635.592,772],"via_2":[-113.903,635.592,772],"target":[-113.903,635.592,766]},
+      {"skill":"act_on_contact","target_depth_mm":37.5,"force_N":2,"search":"straight"}
+    ]
+  },
+  {
+    "evidence": "进给动作结束。",
+    "intent": "采集两次轴向触测与左右横移数据，核对图像编号。",
+    "steps": [
+      {"skill":"verify_bottom","expected_depth_mm":37.5},
+      {"skill":"check_alignment","mode":"verify"},
+      {"skill":"inspect","camera":"over_shoulder"},
+      {"skill":"inspect","camera":"wrist"}
+    ]
+  },
+  {
+    "evidence": "松爪动作由离线计划显式发出。",
+    "intent": "打开夹爪并采集双机图像。",
+    "steps": [
+      {"skill":"gripper","opening":"open"}
+    ]
+  },
+  {
+    "evidence": "松爪后使用夹心坐标。",
+    "intent": "抬起夹爪，检查松爪后留孔。",
+    "steps": [
+      {"skill":"move_path","via_1":[-113.9,635.59,802],"via_2":[-113.9,635.59,820],"target":[-113.9,635.59,850]}
+    ]
+  }
+]

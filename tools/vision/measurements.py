@@ -9,6 +9,9 @@ from dataclasses import dataclass
 import numpy as np
 
 from src.planning.tcp_path import active_pose
+from src.vision.capture import ObservationUnavailable
+from tools.contact.structured_feedback import feed_record
+from tools.vision.cap_evidence import cap_evidence, cap_prediction
 
 
 @dataclass(frozen=True)
@@ -45,6 +48,86 @@ class MeasurementTools:
         self._holes = {}
         self._datums = {}
         self.hole_measurement_failed = False
+        self.shared_observation = None
+        self._released_visual = None
+        self._visual_cache = None
+
+    def _shared_or_capture(self):
+        obs = self.shared_observation
+        if obs is not None and self._current(obs) and obs.meta["holding"] == self.holding:
+            return obs
+        return self.capture()
+
+    def _visual_peg(self):
+        """Recover only measured dimensions of the part associated with this grasp."""
+        grasp = self.grasp or {}
+        peg_id = grasp.get("peg_id")
+        item = self.active.get("peg", {})
+        if peg_id:
+            item = self.session.host.geometry.get("peg", {})
+            if item.get("id") != peg_id:
+                source = self.store.observations.get(peg_id.rsplit("-", 1)[0])
+                item = source.objects.get(peg_id, {}) if source else {}
+        peg = {key: item.get(key) for key in ("id", "radius_mm", "peg_length_mm", "length_source")}
+        if peg["peg_length_mm"] is not None:
+            peg["length_source"] = peg["length_source"] or "top_face_and_support"
+        elif grasp.get("candidate_id"):
+            # Pre-held parts may have no pre-close observations. Use the selected
+            # shaft measurement, never a shortened shaft fit at the current pose.
+            source = self.store.observations.get(grasp.get("obs_id"))
+            if source:
+                tip = source.measurements.get("shape", {}).get("tip") or {}
+                if tip.get("length_mm") is not None:
+                    peg.update(peg_length_mm=tip["length_mm"], length_source="selected_shaft_fit")
+        for key in ("peg_length_mm", "radius_mm"):
+            value = peg[key]
+            if value is not None:
+                peg[key] = float(value) if np.isfinite(value) and value > 0 else None
+        return peg
+
+    def _remember_release(self, jaw):
+        """An opening retires the TCP. Keep only a crop prior for the same visual rim."""
+        hole = self.active.get("hole")
+        if self.holding and hole and self.grasp:
+            peg = self._visual_peg()
+            seed = cap_prediction(jaw, self.grasp, peg["peg_length_mm"])
+            if seed is not None:
+                self._released_visual = (hole["result_id"], deepcopy(self.calibration), peg, seed)
+
+    def visual_evidence(self, obs):
+        """Read a supplied pair without taking a new exposure or changing references."""
+        hole = self.active.get("hole", {})
+        if obs is None or obs.meta["calibration"] != self.calibration:
+            return cap_evidence(obs, {}, {}, None, unavailable="stale_calibration" if obs else "no_observation")
+        peg, seed = self._visual_peg(), None
+        grasp = self.grasp or {}
+        if obs.meta["holding"] and self.holding:
+            seed = cap_prediction(obs.meta["jaw_at_wrist_exposure"], grasp, peg["peg_length_mm"])
+        elif not obs.meta["holding"] and not self.holding:
+            if self._released_visual and not self.active.get("peg"):
+                rim_id, calibration, released, crop = self._released_visual
+                if rim_id == hole.get("result_id") and calibration == self.calibration:
+                    peg, seed = released, crop
+            elif self.active.get("peg", {}).get("center_mm") is not None:
+                seed = np.asarray(self.active["peg"]["center_mm"])
+        else:
+            return cap_evidence(obs, hole, {}, None, unavailable="grasp_changed")
+        key = (obs.id, hole.get("result_id"), grasp.get("grasp_id"), grasp.get("candidate_id"),
+               peg["id"], peg["radius_mm"], peg["peg_length_mm"], None if seed is None else tuple(seed))
+        if not self._visual_cache or key != self._visual_cache[0]:
+            self._visual_cache = (key, cap_evidence(obs, hole, peg, seed))
+        return deepcopy(self._visual_cache[1])
+
+    def _verify_evidence(self):
+        """Share a current automatic exposure with verification on both backends."""
+        obs = self.store.latest
+        try:
+            if obs is None or not self._current(obs) or obs.meta["holding"] != self.holding:
+                obs = self.capture()
+        except ObservationUnavailable as exc:
+            return cap_evidence(None, self.active.get("hole", {}), self._visual_peg(), None,
+                                unavailable=exc.result.reason)
+        return self.visual_evidence(obs)
 
     def forget_tips(self):
         self.latest_tip_id = None
@@ -80,7 +163,7 @@ class MeasurementTools:
             contact=dict(history_ref=self.history_ref, revision=log.revision,
                          state=log.state, response=log.response, history=log.history, probes=log.probes,
                          last_seek=log.last_seek, bottom=log.bottom),
-            depths=dict(target_insert_depth_mm=self.target_depth, last_feed=h.insertion,
+            depths=dict(target_insert_depth_mm=self.target_depth, last_feed=feed_record(h.insertion),
                         rim_datum=getattr(h, "datum", None),
                         hole_depth=getattr(h, "depth_report", None)),
             verification=self.verification,

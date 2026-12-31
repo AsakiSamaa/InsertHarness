@@ -107,7 +107,10 @@ def test_following_locate_shares_one_exposure_and_keeps_both_receipts(motion):
     assert move["data"]["execution"]["trajectory_completed"]
     assert reply["last_result"]["result_id"] == detection["result_id"]
     obs_id = detection["data"]["obs_id"]
-    assert reply["observations"] == [dict(after_result_id=move["result_id"], available=True, obs_id=obs_id)]
+    photo, = reply["observations"]
+    assert photo["available"] and photo["after_result_id"] == move["result_id"]
+    assert photo["obs_id"] == photo["visual"]["obs_id"] == obs_id
+    assert set(photo["exposure_s"]) == {"over_shoulder", "wrist"}
     assert [pic["obs_id"] for pic in reply["images"]] == [obs_id, obs_id]
     assert reply["state"]["observation_current"]
 

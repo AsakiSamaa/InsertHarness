@@ -7,7 +7,10 @@ PROMPTS = ROOT / "skills" / "prompts"
 
 def system_prompt(bench: str, variant: str | None = None) -> str:
     if bench == "jaka_structured":
-        return (ROOT / "skills/peg_in_hole/SKILL.md").read_text(encoding="utf-8").strip() + "\n"
+        text = (ROOT / "skills/peg_in_hole/SKILL.md").read_text(encoding="utf-8").strip()
+        if variant == "without_verify_bottom":
+            text = "\n".join(line for line in text.splitlines() if not line.startswith("- `verify_bottom("))
+        return text + "\n"
     folder = PROMPTS / bench
     parts = [p for p in sorted(folder.glob("*.md")) if "." not in p.stem]
     if not parts:

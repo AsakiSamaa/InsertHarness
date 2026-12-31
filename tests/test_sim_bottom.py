@@ -26,7 +26,7 @@ class TestBottomCheck(unittest.TestCase):
             for _ in range(n):
                 self.c.increment(d / n)
 
-    def test_touched_rim_and_known_depth_confirm_the_seat(self):
+    def test_two_touches_use_active_datum_and_both_lateral_directions(self):
         port, h = self.rig(tilt=1.0, visual_error=1.2)
         self.go(13, 3)
         h.tare()
@@ -39,8 +39,39 @@ class TestBottomCheck(unittest.TestCase):
         self.go(0, 3)
         result = h._guarded_insert(2.0, search_pattern="spiral", z_target=22.0, align_deg=1.5)
         self.assertIn(result["force_trace_summary"]["reason"], ("seated", "bottom_candidate"))
+        pose = self.c.tcp()
+        jaw_y = pose[:3, 1].copy()
+        jaw_y[2] = 0.
+        jaw_y /= np.linalg.norm(jaw_y)
+        loaded = self.c.read()["wrench_world"][2] - self.c.reference[2]
         check = h._verify_bottom(expected_depth_mm=22.0)
-        self.assertEqual(check["bottom"]["verdict"], "seated_confirmed")
+        report = check["bottom"]
+        self.assertNotIn("verdict", report)
+        self.assertEqual(report["execution_status"], "completed")
+        self.assertEqual(report["datum"], "contact")
+        self.assertAlmostEqual(report["first_contact_depth_mm"], 22, delta=.2)
+        self.assertEqual(len(report["presses"]), 2)
+        first = report["presses"][0]
+        self.assertGreaterEqual(loaded, report["force_limit_N"])
+        self.assertEqual(first["stop"], "already_loaded")
+        self.assertEqual(first["commanded_mm"], 0.)
+        self.assertAlmostEqual(first["resistance_N"], loaded)
+        self.assertAlmostEqual(report["first_contact_depth_mm"], report["rim_z_mm"] - pose[2, 3] * 1000)
+        self.assertEqual(len(report["releases"]), 2)
+        self.assertEqual([r["direction"] for r in report["shifts"]], ["+jaw_y", "-jaw_y"])
+        for i, (axis, shift) in enumerate(zip((jaw_y, -jaw_y), report["shifts"])):
+            self.assertLessEqual(shift["commanded_mm"], .100001)
+            np.testing.assert_allclose(shift["direction_base"], axis, atol=1e-12)
+            force = check["shifts"][i]["wrench_N_Nm"][:3]
+            self.assertAlmostEqual(shift["resistance_N"], -axis @ force)
+            if shift["commanded_mm"]:
+                np.testing.assert_allclose(shift["return_motion"]["direction_base"], -axis, atol=1e-12)
+        if report["presses"][1]["recontacted"]:
+            self.assertAlmostEqual(report["depth_difference_mm"],
+                                   report["second_contact_depth_mm"] - report["first_contact_depth_mm"])
+        else:
+            self.assertIsNone(report["second_contact_depth_mm"])
+            self.assertIsNone(report["depth_difference_mm"])
         self.assertGreater(port.metrics()["depth_mm"], 21.95)
         self.assertIsNone(self.c.fault)
 
@@ -53,8 +84,8 @@ class TestBottomCheck(unittest.TestCase):
             h._guarded_insert(2.0, search_pattern="spiral", travel_limit_mm=24.0, align_deg=align)
             check = h._verify_bottom()
             depth[align] = port.metrics()["depth_mm"]
-            self.assertEqual(check["bottom"]["verdict"], "floor_like" if align else "jam")
-            self.assertEqual(check["unload"]["status"], "preload_removed")
+            self.assertNotIn("verdict", check["bottom"])
+            self.assertEqual(check["unload"]["trigger"], "none")
             self.assertIsNone(self.c.fault)  # A wedge is recoverable.
         self.assertLess(depth[0.0], 15)
         self.assertGreater(depth[1.5], 21.95)
@@ -64,7 +95,9 @@ class TestBottomCheck(unittest.TestCase):
         self.go(3, 1)
         h.tare()
         h._guarded_insert(2.0, search_pattern="straight", travel_limit_mm=10.0)
-        self.assertEqual(h._verify_bottom()["bottom"]["verdict"], "not_inserted")
+        report = h._verify_bottom()["bottom"]
+        self.assertNotIn("verdict", report)
+        self.assertLess(abs(report["first_contact_depth_mm"]), .3)
 
 
 if __name__ == "__main__":

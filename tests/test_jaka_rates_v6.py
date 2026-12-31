@@ -20,7 +20,7 @@ def test_unloaded_seek_is_not_clipped_to_preload_rate(held, distance):  # noqa: 
     assert distance <= arm.t - start <= distance + .21
 
 
-@pytest.mark.parametrize("floor,target,reason,budget", [(4, 4, "seated", 55), (30, None, "travel_limit", 120)])
+@pytest.mark.parametrize("floor,target,reason,budget", [(4, 4, "target_window", 55), (30, None, "travel_limit", 120)])
 def test_feed_budget_and_rate(held, floor, target, reason, budget):  # noqa: F811
     b, arm = held
     arm.floor = floor
@@ -91,7 +91,7 @@ def test_secondary_pulse_holds_one_command_without_faking_contact(held, monkeypa
     if feed:
         reply = b.send(dict(skill="act_on_contact", target_depth_mm=4))
         data = reply["last_result"]["data"]
-        assert reply["contact_evidence"]["stop_reason"] == "seated"
+        assert reply["contact_evidence"]["stop_reason"] == "target_window"
         assert b.h.insertion["force_trace_summary"]["first_contact_mm"] == pytest.approx(4, abs=.016)
     else:
         data = seek(b, .5)

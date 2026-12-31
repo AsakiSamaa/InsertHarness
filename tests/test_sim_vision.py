@@ -92,7 +92,7 @@ class TestSimVision(unittest.TestCase):
         self.assertEqual(v.tcp_key(), initial_key)
         # Changing a real lever invalidates even a still-readable simulated contact.
         log = v.session.contact_log
-        log.state, log.bottom = {"revision": 1}, {"verdict": "floor_like"}
+        log.state, log.bottom = {"revision": 1}, {"first_contact_depth_mm": 21.98}
         v.history_ref, v.target_depth = "old", 8.0
         c.reference = np.zeros(6)
         old_fit = v._fit

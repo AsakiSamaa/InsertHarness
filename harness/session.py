@@ -472,8 +472,8 @@ def open_monitor(results, robot_config):
         print(f"监控界面未启动 ({exc})", file=sys.stderr)
 
 
-def prepare_live_api(settings):
-    """Only the real JAKA OpenAI launcher replaces the shared file-first policy."""
+def prepare_live_api(settings, *, label="实机"):
+    """Use the environment or one hidden terminal entry for a local OpenAI run."""
     if settings.api != "openai" or settings.api_base.rstrip("/") != "https://api.openai.com/v1":
         settings.api_key()
         return settings
@@ -485,19 +485,19 @@ def prepare_live_api(settings):
     source = "OPENAI_API_KEY"
     if not key or key == "dummy":
         if not sys.stdin.isatty():
-            raise ValueError("未设置 OPENAI_API_KEY，实机启动已取消。不会读取旧密钥文件。")
+            raise ValueError(f"未设置 OPENAI_API_KEY，{label}启动已取消。不会读取旧密钥文件。")
         import getpass
         import warnings
 
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("error", getpass.GetPassWarning)
-                key = getpass.getpass("本次实机 OpenAI API Key（隐藏输入，直接回车取消）> ").strip()
+                key = getpass.getpass(f"本次{label} OpenAI API Key（隐藏输入，直接回车取消）> ").strip()
         except (EOFError, KeyboardInterrupt, getpass.GetPassWarning, OSError):
-            raise ValueError("未完成隐藏输入，实机启动已取消。") from None
+            raise ValueError(f"未完成隐藏输入，{label}启动已取消。") from None
         source = "本次终端隐藏输入"
     if not key or key == "dummy" or not key.isascii() or not key.isprintable() or " " in key:
-        raise ValueError("本次密钥为空或格式无效，实机启动已取消。不会读取旧密钥文件。")
+        raise ValueError(f"本次密钥为空或格式无效，{label}启动已取消。不会读取旧密钥文件。")
     # DecisionEpisode copies settings via dataclasses.replace. Keep the secret
     # out of serialized fields and never export a typed value to child processes.
     class LiveSettings(Settings):

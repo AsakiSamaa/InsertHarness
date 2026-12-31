@@ -19,7 +19,7 @@ from tools.contact.wrench import active_tcp_wrench, tared_wrench
 
 from .contact import ContactHost
 from .controller import Controller
-from .port import SimulationPort
+from .port import PICK_ENGINES, SimulationPort
 from .vision import SimVision
 
 
@@ -70,21 +70,30 @@ class SimSession(Session):
     tools = DecisionSession.tools
     prompt_folder = DecisionSession.prompt_folder
     nudge_text = DecisionSession.nudge_text
-    start_pictures = DecisionSession.start_pictures
 
-    def __init__(self, scenario, instruction, plan=None):
+    def start_pictures(self):
+        if self.bench != "jaka-finest":
+            return DecisionSession.start_pictures(self)
+        frames = self.structured.store.latest.frames
+        return [(role, frames[role]["rgb"]) for role in ("external", "wrist")]
+
+    def __init__(self, scenario, instruction, plan=None, *, verify_bottom=True):
         self.scenario = scenario
+        self.verify_bottom_enabled = verify_bottom
         self.bench = scenario["engine"]
-        self.keep_held = self.bench != "jaka-pick"
+        self.keep_held = self.bench not in PICK_ENGINES
         self._task = instruction
         self.plan = plan
         self.offline_gateway = PlanReplay(plan) if plan is not None else None
-        name = scenario["kind"] if self.bench == "finest" else "circle"
+        name = scenario["kind"] if self.bench in ("finest", "jaka-finest") else "circle"
         super().__init__(dict(task_name=name, eval_seed=scenario["seed"]))
 
     @property
     def instruction(self):
         return self._task
+
+    def prompt_variant(self):
+        return None if self.verify_bottom_enabled else "without_verify_bottom"
 
     def record_name(self):
         return f'{self.bench}-{self.info["task_name"]}-s{self.info["eval_seed"]}'
@@ -119,6 +128,13 @@ class SimSession(Session):
 
     def card(self, settings):
         start = "工件已固定夹持，夹爪不能开闭。" if self.keep_held else "空夹起步，夹爪读数为两指间距。"
+        if self.bench == "jaka-finest":
+            from .jaka.finest_parts import part
+
+            spec = part(self.device.kind)
+            start += (f"\nFINEST 工件图纸标称长度 {spec.length_mm:g} mm，夹持参考截面距销尖 {spec.grasp_mm:g} mm。"
+                      "夹指底面在夹心沿工具轴下方约 18 mm，开口范围 6–28 mm。"
+                      "松爪后活动 TCP 回到夹心。仿真世界坐标原点与机器人基座相差桌面高度。")
         return (start + "\n" + payload(envelope(self, "start", [], 0)),
                 dict(backend=self.bench, policy="structured", gripper="fixed" if self.keep_held else "movable"))
 
@@ -176,6 +192,8 @@ class SimEpisode(DecisionEpisode):
 
     def _skill(self, name, args, reason, *, plan_step=None):
         s = self.session
+        if name == "verify_bottom" and not s.verify_bottom_enabled:
+            raise ValueError("skill_unavailable")
         p, h = s.controller, s.host
         obj = self.objective = Objective(s, name, args)
         obj.plan_step = plan_step

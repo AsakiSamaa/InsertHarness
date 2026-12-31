@@ -14,6 +14,7 @@ from scipy.spatial.transform import Rotation
 from tools.contact.probe_evidence import signed_response
 from tools.contact.response_tools import ResponseTools, U, make_packet, ordered, ref, tip_sample, unavailable
 from tools.contact.state_tools import evaluate_contact_state
+from tools.contact.structured_feedback import feed_trace
 from tools.contact.rotation_window import RotationLeg, plateau_size, rotation_evidence
 from tools.contact.wrench import tare_delta
 
@@ -114,7 +115,7 @@ class ContactLog:
     def clear(self):
         self.response = self.state = None
         self.last_seek = None
-        self.bottom = None  # Verdict of the latest action only. Any later motion retires it.
+        self.bottom = None  # Measurements from the latest bottom probe.
         self.rotation_trace = None
         self.history, self.probes = [], []
         self.previous = None
@@ -159,13 +160,12 @@ class ContactLog:
         if segment["abort"]:
             data["abort"] = segment["abort"]
         if trace:
+            data["stop_observation"] = trace.get("stop_observation")
             data["controller"] = dict(
-                success=segment["success"],
                 inserted_depth_mm=segment["inserted_depth_mm"],
-                entered=trace.get("entered"),
                 resumed=trace.get("resumed", False),
                 target_depth_mm=trace.get("target_depth_mm"),
-                feed_after_entry_mm=trace.get("feed_after_entry_mm"),
+                travel_limit_mm=trace.get("travel_limit_mm"),
             )
         if segment["contacted"] is not None:
             data["contacted"] = segment["contacted"]
@@ -259,6 +259,7 @@ class ContactLog:
         times = np.asarray([row[0] for row in samples])
         z = np.array([row[1][2] for row in samples])
         tail = np.searchsorted(times, times[-1] - 0.12, side="right") - 1
+        trace = feed_trace(result.get("force_trace_summary"))
         segment = ref.clean(
             dict(
                 skill=name,
@@ -267,19 +268,17 @@ class ContactLog:
                 peak_compression_N=loads.max(),
                 end_dz_last_120ms_mm=z[-1] - z[tail] if tail >= 0 else None,
                 actual_tail_s=times[-1] - times[tail] if tail >= 0 else None,
-                axial_trace=result.get("force_trace_summary"),
+                axial_trace=trace,
                 contacted=result.get("contacted"),
-                success=result.get("success"),
                 inserted_depth_mm=result.get("inserted_depth"),
                 executed=result.get("executed"),
                 observation_available=result.get("observation_available"),
                 post_unload_tip_base_mm=result["tip_after_mm"],
                 unloaded_mm=result["unloaded_mm"],
                 cycle=result.get("cycle"),
-                stop_reason=result.get("reason"),
+                stop_reason=trace["reason"] if trace else result.get("reason"),
                 abort=result.get("abort"),
                 bottom=result.get("bottom"),
-                seats=result.get("seats"),
                 unload_status=(result.get("unload") or {}).get("status"),
             )
         )

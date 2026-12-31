@@ -15,10 +15,10 @@ def region_for(hole, peg, tolerance):
     return TipRegion.measured(Target(hole["center_mm"], hole["radius_mm"]),
                               peg["support_z_mm"], tolerance)
 
-def fallback_region(tip_mm, radius_mm, travel_mm, tolerance):
+def fallback_region(tip_mm, radius_mm, travel_mm, tolerance, *, max_depth_mm=25.0):
     tip = array(tip_mm, (3,))
     r = max(10.0, float(radius_mm) + 4.0)
-    support_z = float(tip[2] - max(5.0, min(25.0, float(travel_mm))) - tolerance - 2.0)
+    support_z = float(tip[2] - max(5.0, min(max_depth_mm, float(travel_mm))) - tolerance - 2.0)
     return TipRegion.measured(Target(tip, r), support_z, tolerance)
 
 def guard_pose(m, hand, offset, region, *, contact=False, lifting=False):
